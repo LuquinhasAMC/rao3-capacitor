@@ -49,6 +49,9 @@
 }
 
 :root {
+    /* Altura da status bar medida no nativo (0 quando a WebView já começa
+       abaixo dela). O Sonner usa max(env(...), var(...)) para o toast. */
+    --app-safe-top: 0px;
     --background: oklch(1 0 0);
     --foreground: oklch(0.141 0.005 285.823);
     --card: oklch(1 0 0);
@@ -81,6 +84,20 @@
     --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
     --sidebar-border: oklch(0.92 0.004 286.32);
     --sidebar-ring: oklch(0.705 0.015 286.067);
+    /* Ranking: no tema claro os traços precisam ser mais escuros para o
+       número vazado continuar legível sobre o fundo branco. */
+    --rank-gold: #9a7b12;
+    --rank-gold-pill: #e7c65a;
+    --rank-gold-ink: #4a3808;
+    --rank-silver: #67707d;
+    --rank-silver-pill: #c9d0da;
+    --rank-silver-ink: #2f3540;
+    --rank-bronze: #a15a1a;
+    --rank-bronze-pill: #dda06a;
+    --rank-bronze-ink: #4a260b;
+    --rank-gray: #7f7f88;
+    --rank-gray-pill: #d9d9de;
+    --rank-gray-ink: #2f2f34;
 }
 
 .dark {
@@ -115,16 +132,294 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.552 0.016 285.938);
+    /* Ranking: os tons claros do pódio aparecem sobre o card escuro. */
+    --rank-gold: #d4af37;
+    --rank-gold-pill: #e7c65a;
+    --rank-gold-ink: #6b5310;
+    --rank-silver: #a8b2c0;
+    --rank-silver-pill: #c9d0da;
+    --rank-silver-ink: #3f4652;
+    --rank-bronze: #cd7f32;
+    --rank-bronze-pill: #dda06a;
+    --rank-bronze-ink: #6b3a12;
+    --rank-gray: #c4c4cb;
+    --rank-gray-pill: #d9d9de;
+    --rank-gray-ink: #3f3f46;
+}
+
+/* Preto puro (AMOLED): vai junto de .dark e aprofunda os fundos. */
+.amoled {
+    --background: oklch(0 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.1 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.1 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.16 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.16 0 0);
+    --muted-foreground: oklch(0.75 0 0);
+    --accent: oklch(0.16 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --border: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 15%);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
     }
+  html, body, #root {
+    height: 100%;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+  a, img {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  a {
+    -webkit-user-drag: none;
+  }
+  img {
+    pointer-events: auto;
+  }
   body {
     @apply bg-background text-foreground;
+    overscroll-behavior: none;
     }
   html {
     @apply font-sans;
+    overscroll-behavior: none;
     }
+}
+/* Corpo dos capítulos do AO3 */.fanfic-body p { margin-bottom: 0.9em; }
+.fanfic-body blockquote { border-left: 3px solid var(--border); padding-left: 0.9em; opacity: 0.9; margin: 1em 0; }
+.fanfic-body a { color: var(--primary); text-decoration: underline; }
+.fanfic-body img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+.fanfic-body hr { margin: 1.5em auto; border-color: var(--border); }
+.fanfic-body ul, .fanfic-body ol { padding-left: 1.4em; margin-bottom: 0.9em; }
+
+/* Barra de ações das telas de configurações: grupo segmentado em pílula.
+   Extremidades 100% arredondadas no lado de fora e com leve arredondamento
+   nos cantos virados para o botão do meio; botão do meio levemente
+   arredondado por igual.
+   ATENÇÃO: o lado de fora usa 24px e NÃO 9999px/full de propósito — pela
+   especificação do CSS, quando a soma de dois raios adjacentes na mesma
+   borda excede a largura do elemento, o navegador reduz AMBOS
+   proporcionalmente; com 9999px de um lado, o raio pequeno do outro lado
+   é zerado e o canto nasce reto. 24px já rende como extremidade de pílula
+   (altura do chip ≈ 50px) sem ativar a redução, pois 24+8=32px < largura
+   do chip. */
+.settings-subnav > button:first-child {
+  border-top-left-radius: 24px;
+  border-bottom-left-radius: 24px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+.settings-subnav > button:not(:first-child):not(:last-child) {
+  border-radius: 8px;
+}
+.settings-subnav > button:last-child {
+  border-top-right-radius: 24px;
+  border-bottom-right-radius: 24px;
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+.settings-subnav > button:first-child {
+  border-top-left-radius: 24px;
+  border-bottom-left-radius: 24px;
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+.settings-subnav > button:not(:first-child):not(:last-child) {
+  border-radius: 8px;
+}
+.settings-subnav > button:last-child {
+  border-top-right-radius: 24px;
+  border-bottom-right-radius: 24px;
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+.settings-subnav > button:only-child {
+  border-radius: 9999px;
+}
+
+/* Header de obra: translúcido e desfocado no topo; sólido após a rolagem.
+   Ao ficar sólido o backdrop-filter é desligado: como o fundo já está
+   opaco, o efeito não seria visível e continuaria custando composição. */
+.work-topbar {
+  background-color: color-mix(in oklab, var(--muted) 55%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: blur(18px) saturate(1.35);
+}
+.work-topbar[data-solid='true'] {
+  background-color: var(--background);
+  border-bottom-color: var(--border);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* -------------------------------------------------------------------------
+   Navegação animada (abas ↔ telas internas)
+   Os valores padrão ficam em :root; durante os gestos, src/navigation
+   escreve as variáveis apenas no subtree da barra e na pílula de voltar,
+   para não invalidar o estilo da árvore inteira a cada frame.
+   ------------------------------------------------------------------------- */
+:root {
+  /* Navegação adaptativa: no celular as barras ficam embaixo (e as telas
+     reservam `--nav-bottom-space` no fim). Em telas de tablet/monitor a barra
+     vira um trilho flutuante à esquerda e o espaço inferior deixa de existir.
+     A tela e a top bar vão de borda a borda; `--content-width` é o limite do
+     que fica dentro delas (usado pela classe `.content-col`) e o trilho se
+     posiciona a partir dessa coluna com `--nav-gap` de separação, então ele
+     nunca encosta nem invade o conteúdo. */
+  --nav-rail: 0px;
+  --nav-rail-left: 0px;
+  --nav-gap: 0px;
+  --nav-edge: 24px;
+  /* Duas larguras: `--content-width` é a coluna do conteúdo das telas e
+     `--bar-width` é o delimitador (mais largo) das barras de topo e de baixo. */
+  --content-max: 672px;
+  --bar-max: 896px;
+  --content-width: var(--content-max);
+  --bar-width: var(--bar-max);
+  --nav-bottom-space: 8rem;
+  --nav-swap: 0;
+  --bar-y: 110%;
+  --bar-tilt: 0deg;
+  --mainbar-y: 0%;
+  --mainbar-tilt: 0deg;
+  --back-p: 0;
+  --back-pill: 0;
+  --bars-hide: 0;
+}
+
+@media (min-width: 600px) and (min-height: 600px) {
+  :root {
+    --nav-rail: 72px;
+    --nav-gap: 32px;
+    /* As barras são o delimitador mais largo: elas cedem espaço para o trilho
+       + separação + margem da borda. O conteúdo das telas é a coluna mais
+       estreita (centralizada) e o trilho se posiciona a partir da barra. */
+    --bar-width: min(
+      var(--bar-max),
+      calc(100vw - 2 * (var(--nav-edge) + var(--nav-rail) + var(--nav-gap)))
+    );
+    --content-width: min(var(--content-max), var(--bar-width));
+    --nav-rail-left: calc(
+      (100vw - var(--bar-width)) / 2 - var(--nav-gap) - var(--nav-rail)
+    );
+    --nav-bottom-space: 1.5rem;
+  }
+}
+
+/* Delimitador da interface: as telas e as barras ocupam a largura toda, mas
+   o que fica dentro delas para nestas colunas — a das barras é mais larga que
+   a do conteúdo. Fica fora de `@layer` de propósito, para vencer as
+   utilidades de largura quando as duas aparecem. */
+.content-col {
+  width: 100%;
+  max-width: var(--content-width);
+  margin-inline: auto;
+}
+
+.bar-col {
+  width: 100%;
+  max-width: var(--bar-width);
+  margin-inline: auto;
+}
+
+/* Permite rolagem vertical e pinch-zoom, mas entrega o movimento horizontal
+   para os gestos de troca de aba/voltar em vez de o WebView assumir o pan. */
+.touch-pan-y-pinch {
+  touch-action: pan-y pinch-zoom;
+}
+
+.bottom-bar-main {
+  opacity: calc(1 - var(--nav-swap));
+  transform: translateY(var(--mainbar-y)) rotate(var(--mainbar-tilt));
+  will-change: transform, opacity;
+}
+
+.bottom-bar-controls {
+  opacity: var(--nav-swap);
+  transform: translateY(var(--bar-y)) rotate(var(--bar-tilt));
+  will-change: transform, opacity;
+}
+
+/* Pílula do gesto de voltar: ocupa o vão entre a borda do celular e
+   a borda da tela que está sendo arrastada, centralizada na vertical.
+   A cor é o inverso do tema (branca no escuro, preta no claro) e não há
+   sombra: a forma é a própria affordance. */
+.back-pill {
+  position: fixed;
+  left: 4px;
+  top: 50%;
+  z-index: 60;
+  display: flex;
+  height: 58px;
+  width: calc(var(--back-p) * 100vw - 8px);
+  max-width: calc(100vw - 8px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 9999px;
+  background: var(--foreground);
+  color: var(--background);
+  opacity: var(--back-pill);
+  transform: translateY(-50%);
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.back-pill svg,
+.back-pill span {
+  opacity: clamp(0, calc((var(--back-p) - 0.08) * 8), 1);
+}
+
+.back-pill span {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+/* Modo de efeitos reduzidos: mantém a navegação e a legibilidade, mas
+   remove blur, fades e transições. A preferência é aplicada no <html>
+   para que os efeitos imperativos da navegação também possam consultá-la. */
+[data-effects='off'] *,
+[data-effects='off'] *::before,
+[data-effects='off'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+[data-effects='off'] * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Sem blur, um header translúcido deixa o conteúdo "vazar" por baixo.
+   Nesse modo ele fica opaco, como uma barra de aplicativo tradicional. */
+[data-effects='off'] .backdrop-blur-xl,
+[data-effects='off'] .work-topbar {
+  background-color: var(--background) !important;
 }

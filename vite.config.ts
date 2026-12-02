@@ -1,11 +1,31 @@
+import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
+// Versão única do app: o package.json é a fonte da verdade (o build Android
+// lê o mesmo campo para o versionName). É injetada no bundle para que as telas
+// de Ajustes/Sobre nunca mostrem um valor fixo ou desatualizado.
+const pkg = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, "package.json"), "utf8"),
+) as { version?: string }
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version ?? "0.0.0"),
+  },
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      '/ao3': {
+        target: 'https://archiveofourown.org',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/ao3/, ''),
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),

@@ -1,0 +1,2 @@
+export interface ChapterContent { id: string; workId: string; number: number; title: string; html: string; prevChapterId: string | null; nextChapterId: string | null; wordCount: number; }
+export interface ReadingProgress { workId: string; lastChapterId: string; lastReadAt: string; progressPercent: number; scrollY?: number; workTitle?: string; chapterNumber?: number; chapterProgress?: Record<string, number>; }
