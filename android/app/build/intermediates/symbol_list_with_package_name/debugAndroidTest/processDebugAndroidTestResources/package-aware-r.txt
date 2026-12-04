@@ -1,3 +1,0 @@
-com.rao3.reader.test
-style WhiteBackgroundDialogTheme
-style WhiteBackgroundTheme
