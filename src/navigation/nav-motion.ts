@@ -67,7 +67,13 @@ function applyNavSwap(): void {
   const tilt = -4 * Math.sin(Math.PI * s);
   const mainY = s * 34;
   const mainTilt = 2.5 * Math.sin(Math.PI * s);
-  const key = `${s.toFixed(4)}|${y.toFixed(2)}|${tilt.toFixed(2)}|${mainY.toFixed(2)}|${mainTilt.toFixed(2)}`;
+  // Trilho lateral: a mesma entrada/saída de cartões, no eixo horizontal e em
+  // px. O cartão do trilho é muito mais alto que a barra inferior, então os
+  // percentuais da barra (110% / 34%) virariam centenas de pixels; 68px é o
+  // mesmo curso de 110% da barra (110% de 62px).
+  const railX = -((1 - eased) * 68 - Math.sin(Math.PI * s) * 14);
+  const railMainX = -(s * 24);
+  const key = `${s.toFixed(4)}|${y.toFixed(2)}|${tilt.toFixed(2)}|${mainY.toFixed(2)}|${mainTilt.toFixed(2)}|${railX.toFixed(2)}|${railMainX.toFixed(2)}`;
   if (key === lastNavSwapKey) return;
   lastNavSwapKey = key;
   motionEl.style.setProperty('--nav-swap', s.toFixed(4));
@@ -75,6 +81,8 @@ function applyNavSwap(): void {
   motionEl.style.setProperty('--bar-tilt', `${tilt.toFixed(2)}deg`);
   motionEl.style.setProperty('--mainbar-y', `${mainY.toFixed(2)}%`);
   motionEl.style.setProperty('--mainbar-tilt', `${mainTilt.toFixed(2)}deg`);
+  motionEl.style.setProperty('--rail-bar-x', `${railX.toFixed(2)}px`);
+  motionEl.style.setProperty('--rail-main-x', `${railMainX.toFixed(2)}px`);
 }
 
 function applyBarsHide(): void {

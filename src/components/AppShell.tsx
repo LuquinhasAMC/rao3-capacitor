@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { Capacitor } from '@capacitor/core';
 import { BottomNav } from './BottomNav';
@@ -8,6 +8,9 @@ import { useReaderUiStore } from '../store/useReaderUiStore';
 import { useTranslationStore } from '../store/useTranslationStore';
 import { NavigationHost } from '../navigation/NavigationHost';
 import { Onboarding, ONBOARDING_BACK_EVENT } from '../onboarding/Onboarding';
+import { UpdateDialog } from './UpdateDialog';
+import { useUpdateStore } from '../store/useUpdateStore';
+import { APP_VERSION } from '../constants/version';
 
 const TAB_ROUTES = ['/library', '/search', '/settings'];
 
@@ -41,6 +44,12 @@ export function AppShell() {
   const interfaceEffects = useSettingsStore((s) => s.interfaceEffects);
   const onboarded = useSettingsStore((s) => s.onboarded);
   const reconcileModels = useTranslationStore((s) => s.reconcileModels);
+  const checkUpdates = useUpdateStore((s) => s.check);
+  const updatePrompt = useUpdateStore((s) => s.promptVersion);
+  const updateRelease = useUpdateStore((s) => s.release);
+  const dismissUpdatePrompt = useUpdateStore((s) => s.dismissPrompt);
+  const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
+  const updateOpen = updatePrompt !== null && dismissedUpdate !== updatePrompt;
   const pathnameRef = useRef(location.pathname);
   useEffect(() => {
     pathnameRef.current = location.pathname;
@@ -101,6 +110,14 @@ export function AppShell() {
     const id = window.setTimeout(run, 1800);
     return () => window.clearTimeout(id);
   }, [reconcileModels]);
+
+  // Verificação de versão nova na abertura do app, fora do caminho crítico da
+  // primeira pintura e só depois da apresentação concluída.
+  useEffect(() => {
+    if (!onboarded) return;
+    const id = window.setTimeout(() => { void checkUpdates({ prompt: true }); }, 1500);
+    return () => window.clearTimeout(id);
+  }, [onboarded, checkUpdates]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -206,6 +223,17 @@ export function AppShell() {
       </div>
       <BottomNav />
       <Toaster theme={isDarkLike(themeMode) ? 'dark' : 'light'} />
+      <UpdateDialog
+        open={updateOpen}
+        release={updateRelease}
+        current={APP_VERSION}
+        onOpenChange={(openState) => {
+          if (openState) return;
+          // Fechar sem baixar não volta a incomodar nesta versão.
+          setDismissedUpdate(updatePrompt);
+          dismissUpdatePrompt();
+        }}
+      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ export const STORE_KEYS = {
   history: 'rao3.history', reader: 'rao3.reader', settings: 'rao3.settings',
   searchHistory: 'rao3.search-history',
   offline: 'rao3.offline',
+  updateDismissed: 'rao3.update.dismissed',
   translations: 'rao3.translation-cache.v1', models: 'rao3.models',
   removedModels: 'rao3.models.removed',
   cachePrefix: 'rao3.cache.', chapterIndex: 'rao3.cache.index.chapters',

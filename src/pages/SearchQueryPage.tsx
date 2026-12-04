@@ -1,9 +1,8 @@
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Search, FileSearch, X } from 'lucide-react';
+import { ArrowRight, Search, FileSearch, Trash2, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
-import { EmptyState } from '../components/States';
 import { CollapsingPage } from '../components/CollapsingPage';
 import { SettingsSection } from '../components/SettingsSection';
 import { useExploreStore } from '../store/useExploreStore';
@@ -27,42 +26,49 @@ export function SearchQueryPage() {
 
   return (
     <CollapsingPage title={t('search.query_title')}>
+      {/* O campo é o `Input` do shadcn: os ícones e as ações ficam por cima
+          dele, sem moldura própria em volta. */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
-        className="flex items-center gap-1 rounded-2xl border bg-card p-1.5 focus-within:border-foreground"
+        className="relative"
       >
-        <Search size={20} className="ml-1.5 shrink-0 text-muted-foreground" />
+        <Search
+          size={18}
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+        />
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('search.placeholder')}
           enterKeyHint="search"
-          className="h-10 rounded-none border-0 bg-transparent px-2 shadow-none focus-visible:ring-0"
+          className="h-11 pl-9 pr-[4.75rem] text-[15px]"
         />
-        {!!query && (
+        <div className="absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5">
+          {!!query && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setQuery('')}
+              className="h-8 w-8"
+              aria-label={t('common.clear')}
+            >
+              <X size={16} />
+            </Button>
+          )}
           <Button
-            type="button"
-            variant="ghost"
+            type="submit"
             size="icon"
-            onClick={() => setQuery('')}
-            className="h-8 w-8 shrink-0"
-            aria-label={t('common.clear')}
+            className="h-8 w-8 rounded-full"
+            disabled={!query.trim()}
+            aria-label={t('search.search_action')}
           >
-            <X size={16} />
+            <ArrowRight size={18} />
           </Button>
-        )}
-        <Button
-          type="submit"
-          size="icon"
-          className="h-9 w-9 shrink-0 rounded-full"
-          disabled={!query.trim()}
-          aria-label={t('search.search_action')}
-        >
-          <ArrowRight size={18} />
-        </Button>
+        </div>
       </form>
 
       <Button
@@ -74,23 +80,30 @@ export function SearchQueryPage() {
         <ArrowRight size={18} className="ml-auto shrink-0 text-muted-foreground" />
       </Button>
 
-      <div className="mt-4">
-        {searchHistory.length > 0 ? (
-          <SettingsSection
-            title={t('search.history')}
-            action={
+      <div className="mt-2">
+        {/* O histórico é sempre uma sessão de card — inclusive vazio, em vez
+            de um estado vazio ocupando a tela. */}
+        <SettingsSection
+          title={t('search.history')}
+          action={
+            searchHistory.length > 0 ? (
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={() => clearHistory()}
-                className="h-auto p-0 text-xs font-bold text-muted-foreground"
+                className="size-7 text-muted-foreground"
+                aria-label={t('search.clear_history')}
               >
-                {t('search.clear_history')}
+                <Trash2 size={16} />
               </Button>
-            }
-          >
-            {searchHistory.map((h) => (
-              <div key={h} className="flex items-center gap-1 py-1">
+            ) : undefined
+          }
+        >
+          {searchHistory.length > 0 ? (
+            searchHistory.map((h) => (
+              // A linha é um botão só (mesmo desenho dos links da tela Sobre);
+              // o X fica sobreposto na ponta direita, dentro da linha.
+              <div key={h} className="relative">
                 <Button
                   variant="ghost"
                   onClick={() => {
@@ -98,26 +111,29 @@ export function SearchQueryPage() {
                     submitQuery();
                     navigate('/search/results');
                   }}
-                  className="h-auto min-w-0 flex-1 justify-start gap-2.5 whitespace-normal px-0 py-2 text-left font-normal"
+                  className="h-auto w-full justify-start gap-2 rounded-none px-0 py-3 text-left font-bold"
                 >
-                  <Search size={16} className="shrink-0 text-muted-foreground" />
-                  <span className="truncate text-[15px]">{h}</span>
+                  <Search size={18} className="shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate pr-9 text-[15px]">{h}</span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={() => removeHistoryAt(h)}
-                  className="h-8 w-8 shrink-0 text-muted-foreground"
+                  className="absolute top-1/2 right-0 h-8 w-8 -translate-y-1/2 text-muted-foreground"
                   aria-label={t('common.remove')}
                 >
                   <X size={16} />
                 </Button>
               </div>
-            ))}
-          </SettingsSection>
-        ) : (
-          <EmptyState icon={<Search size={40} />} message={t('search.type_to_search')} />
-        )}
+            ))
+          ) : (
+            <div className="flex items-center gap-2.5 py-4 text-sm text-muted-foreground">
+              <Search size={16} className="shrink-0" />
+              {t('search.type_to_search')}
+            </div>
+          )}
+        </SettingsSection>
       </div>
     </CollapsingPage>
   );

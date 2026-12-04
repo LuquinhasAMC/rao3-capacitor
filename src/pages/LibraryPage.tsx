@@ -9,6 +9,7 @@ import { WorkCard } from '../components/WorkCard';
 import { EmptyState } from '../components/States';
 import { MainTopBar } from '../components/MainTopBar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DeleteOfflineDialog } from '../components/DeleteOfflineDialog';
 import { cn } from '../lib/utils';
 import { useWorkStore } from '../store/useWorkStore';
 
@@ -21,11 +22,11 @@ export function LibraryPage() {
   const removeFav = useWorkStore((s) => s.removeFromFavorites);
   const clearHistory = useWorkStore((s) => s.clearHistory);
   const offlineMap = useWorkStore((s) => s.offline);
-  const removeOffline = useWorkStore((s) => s.removeOffline);
   const offlineList = Object.values(offlineMap).sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt));
   const [pendingUnfav, setPendingUnfav] = useState<string | null>(null);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [pendingUnoffline, setPendingUnoffline] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const favList = favorites.map((id) => favoriteWorks[id]).filter((x): x is NonNullable<typeof x> => Boolean(x));
   const current = history[0];
   const currentWork = current ? favoriteWorks[current.workId] : undefined;
@@ -150,7 +151,11 @@ export function LibraryPage() {
                     <span className="font-normal">• {new Date(o.downloadedAt).toLocaleDateString()}</span>
                   </p>
                 </Link>
-                <button onClick={() => setPendingUnoffline(o.id)} className="absolute right-3 top-3 p-1 text-muted-foreground" aria-label={t('common.remove')}>
+                <button
+                  onClick={() => { setPendingUnoffline(o.id); setDeleteOpen(true); }}
+                  className="absolute right-3 top-3 p-1 text-muted-foreground"
+                  aria-label={t('offline.delete')}
+                >
                   <Trash2 size={16} />
                 </button>
               </div>
@@ -179,15 +184,12 @@ export function LibraryPage() {
           setConfirmClearHistory(false);
         }}
       />
-      <ConfirmDialog
-        open={pendingUnoffline !== null}
-        title={t('common.confirm_title')}
-        body={t('library.unoffline_confirm')}
-        confirmLabel={t('common.confirm')}
-        onCancel={() => setPendingUnoffline(null)}
-        onConfirm={() => {
-          if (pendingUnoffline) removeOffline(pendingUnoffline);
-          setPendingUnoffline(null);
+      <DeleteOfflineDialog
+        open={deleteOpen && pendingUnoffline !== null}
+        entry={pendingUnoffline ? offlineMap[pendingUnoffline] ?? null : null}
+        onOpenChange={(next) => {
+          setDeleteOpen(next);
+          if (!next) setPendingUnoffline(null);
         }}
       />
     </Tabs>

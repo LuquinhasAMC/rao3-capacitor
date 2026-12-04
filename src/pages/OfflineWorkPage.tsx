@@ -1,14 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Calendar, Check, ChevronRight, Circle, Download, Play, Trash2, WifiOff } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import { Progress } from '../components/ui/progress';
-import { Separator } from '../components/ui/separator';
 import { CollapsingPage } from '../components/CollapsingPage';
 import { WorkTopBar } from '../components/WorkTopBar';
 import { EmptyState } from '../components/States';
-import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DeleteOfflineDialog } from '../components/DeleteOfflineDialog';
+import { ProgressRing } from '../components/ProgressRing';
 import { WorkSymbols } from '../components/WorkSymbols';
 import { ratingStyle } from '../components/WorkCard';
 import { useWorkStore } from '../store/useWorkStore';
@@ -26,10 +25,22 @@ export function OfflineWorkPage() {
   const navigate = useNavigate();
   const offlineMap = useWorkStore((s) => s.offline);
   const history = useWorkStore((s) => s.history);
-  const removeOffline = useWorkStore((s) => s.removeOffline);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const titleRef = useRef<HTMLDivElement>(null);
   const entry = id ? offlineMap[id] : undefined;
+
+  // Removeu todos os capítulos (ou a obra inteira) com a tela aberta? Ela fecha
+  // sozinha, voltando para onde a pessoa estava.
+  const hadEntry = useRef(Boolean(entry));
+  useEffect(() => {
+    if (entry) hadEntry.current = true;
+  }, [entry]);
+  useLayoutEffect(() => {
+    if (entry || !hadEntry.current) return;
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/library', { replace: true });
+  }, [entry, navigate]);
 
   // Metadados ricos (se a obra também estiver em cache); senão fica o essencial.
   const detail = useMemo<WorkDetail | null>(() => {
@@ -58,16 +69,22 @@ export function OfflineWorkPage() {
   const rating = ratingStyle(entry.rating ?? detail?.rating ?? 'Not Rated');
   const symbols = entry.symbols ?? detail?.symbols;
   const chapters = entry.chapterIds;
-  const lastIndex = progress
-    ? chapters.indexOf(progress.lastChapterId) + 1 || progress.chapterNumber || 0
+  // Número real do capítulo na obra: baixar só o 1 e o 3 mostra 1 e 3, não
+  // uma sequência 1, 2. Cai no índice do cache e, por último, na posição.
+  const numberFor = (chapterId: string, index: number): number =>
+    entry.chapterNumbers?.[chapterId]
+    ?? detail?.chapters.find((c) => c.id === chapterId)?.index
+    ?? index + 1;
+  const lastNumber = progress
+    ? numberFor(progress.lastChapterId, chapters.indexOf(progress.lastChapterId)) || progress.chapterNumber || 0
     : 0;
   const titleFor = (chapterId: string, index: number): string =>
-    entry.chapterTitles?.[chapterId] || detail?.chapters.find((c) => c.id === chapterId)?.title || `${t('library.chapter')} ${index + 1}`;
+    entry.chapterTitles?.[chapterId] || detail?.chapters.find((c) => c.id === chapterId)?.title || `${t('library.chapter')} ${numberFor(chapterId, index)}`;
   const percentFor = (chapterId: string, index: number): number => {
     const stored = progress?.chapterProgress?.[chapterId];
     if (typeof stored === 'number') return Math.max(0, Math.min(100, stored));
     if (progress?.lastChapterId === chapterId) return Math.max(0, Math.min(100, progress.progressPercent));
-    if (lastIndex > 0 && index + 1 < lastIndex) return 100;
+    if (lastNumber > 0 && numberFor(chapterId, index) < lastNumber) return 100;
     return 0;
   };
 
@@ -115,23 +132,10 @@ export function OfflineWorkPage() {
           </span>
         </div>
 
-        {progress && progress.progressPercent > 0 && (
-          <div className="mt-4 rounded-2xl bg-muted px-4 py-3">
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
-              <span>{t('library.read_percent', { p: Math.round(progress.progressPercent) })}</span>
-              {progress.chapterNumber !== undefined && (
-                <span className="text-muted-foreground">
-                  {t('library.chapter')} {progress.chapterNumber}
-                </span>
-              )}
-            </div>
-            <Progress value={progress.progressPercent} className="h-1.5" />
-          </div>
-        )}
-
+        <div className="mt-4 flex items-center gap-2">
         <Button
           size="lg"
-          className="mt-4 w-full"
+          className="flex-1 gap-2"
           onClick={() =>
             navigate(
               progress
@@ -140,8 +144,37 @@ export function OfflineWorkPage() {
             )
           }
         >
-          <Play /> {progress ? t('work.continue') : t('work.start')}
+          {/* Com progresso, o play fica dentro de um anel na cor do texto do
+              botão; sem progresso, só o ícone. */}
+          {progress ? (
+            <ProgressRing
+              value={progress.progressPercent}
+              size={26}
+              stroke={2}
+              trackClassName="stroke-current opacity-30"
+              indicatorClassName="stroke-current"
+            >
+              <Play size={14} className="size-3.5" />
+            </ProgressRing>
+          ) : (
+            <Play />
+          )}
+          <span className="min-w-0 truncate">
+            {progress
+              ? `${progress.chapterNumber !== undefined ? `${t('library.chapter')} ${progress.chapterNumber}: ` : ''}${t('library.read_percent', { p: Math.round(progress.progressPercent) })}`
+              : t('work.start')}
+          </span>
         </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-10 shrink-0 text-destructive"
+            aria-label={t('offline.delete')}
+            onClick={() => setDeleteOpen(true)}
+          >
+            <Trash2 size={18} />
+          </Button>
+        </div>
 
         <section className="mt-5">
           <p className="mb-1 text-[13px] font-bold text-muted-foreground">
@@ -160,26 +193,26 @@ export function OfflineWorkPage() {
                   className="h-auto w-full justify-start gap-3 whitespace-normal rounded-none border-b border-border/60 px-4 py-3 text-left last:border-0 hover:bg-muted/60"
                 >
                   <Link to={`/chapter/${chapterId}?workId=${entry.id}`}>
-                    <span
-                      className={cn(
-                        'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[13px] font-bold',
-                        isLastRead && 'bg-foreground text-background',
-                      )}
-                    >
-                      {i + 1}
+                    {/* Anel de progresso em volta do número do capítulo, com a
+                        porcentagem logo abaixo da bolinha. */}
+                    <span className="flex shrink-0 flex-col items-center gap-1">
+                      <ProgressRing value={pct} size={42} stroke={3}>
+                        <span
+                          className={cn(
+                            'flex h-8 w-8 items-center justify-center rounded-full bg-muted text-[13px] font-bold',
+                            isLastRead && 'bg-foreground text-background',
+                          )}
+                        >
+                          {numberFor(chapterId, i)}
+                        </span>
+                      </ProgressRing>
+                      <span className="text-[10px] font-bold leading-none tabular-nums text-muted-foreground">
+                        {Math.round(pct)}%
+                      </span>
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block truncate text-sm', read ? 'text-muted-foreground' : 'font-bold')}>
                         {titleFor(chapterId, i)}
-                      </span>
-                      <span className="mt-1.5 flex items-center gap-2">
-                        <Progress value={pct} className="h-1 flex-1" />
-                        <span className="w-8 shrink-0 text-right text-[10px] font-bold text-muted-foreground">{Math.round(pct)}%</span>
-                        {isLastRead && (
-                          <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary">
-                            {t('work.last_read')}
-                          </span>
-                        )}
                       </span>
                     </span>
                     {read ? <Check size={18} className="shrink-0 text-muted-foreground" /> : <Circle size={12} className="shrink-0 text-muted-foreground" />}
@@ -191,26 +224,11 @@ export function OfflineWorkPage() {
           </div>
         </section>
 
-        <Separator className="my-5" />
-        <Button variant="outline" className="w-full text-destructive" onClick={() => setConfirmDelete(true)}>
-          <Trash2 /> {t('offline.delete')}
-        </Button>
       </div>
 
       </div>
 
-      <ConfirmDialog
-        open={confirmDelete}
-        title={t('common.confirm_title')}
-        body={t('library.unoffline_confirm')}
-        confirmLabel={t('common.delete')}
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => {
-          removeOffline(entry.id);
-          setConfirmDelete(false);
-          navigate(-1);
-        }}
-      />
+      <DeleteOfflineDialog open={deleteOpen} entry={entry} onOpenChange={setDeleteOpen} />
     </>
   );
 }

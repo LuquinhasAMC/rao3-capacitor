@@ -255,6 +255,29 @@
   border-radius: 9999px;
 }
 
+/* Mesmo grupo segmentado, agora vertical: usado pelos controles do trilho
+   lateral (voltar / topo / fim), que são a cópia vertical dos chips da
+   barra inferior. Extremidades 24px no lado de fora (em cima no primeiro,
+   embaixo no último) e 8px nos cantos virados para o botão do meio. */
+.rail-subnav > button:first-child {
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+.rail-subnav > button:not(:first-child):not(:last-child) {
+  border-radius: 8px;
+}
+.rail-subnav > button:last-child {
+  border-bottom-left-radius: 24px;
+  border-bottom-right-radius: 24px;
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+.rail-subnav > button:only-child {
+  border-radius: 9999px;
+}
+
 /* Header de obra: translúcido e desfocado no topo; sólido após a rolagem.
    Ao ficar sólido o backdrop-filter é desligado: como o fundo já está
    opaco, o efeito não seria visível e continuaria custando composição. */
@@ -300,6 +323,9 @@
   --bar-tilt: 0deg;
   --mainbar-y: 0%;
   --mainbar-tilt: 0deg;
+  /* Trilho lateral: mesmo movimento, em px e no eixo X. */
+  --rail-main-x: 0px;
+  --rail-bar-x: 0px;
   --back-p: 0;
   --back-pill: 0;
   --bars-hide: 0;
@@ -309,6 +335,10 @@
   :root {
     --nav-rail: 72px;
     --nav-gap: 32px;
+    /* Metade da altura do cartão do trilho (3 itens de 60px + 2 vãos de 4px
+       + 2 recuos de 6px + 2px de borda = 202px). A pílula do gesto de voltar
+       se ancora logo abaixo do cartão, por isso a metade. */
+    --rail-card-half: 101px;
     /* As barras são o delimitador mais largo: elas cedem espaço para o trilho
        + separação + margem da borda. O conteúdo das telas é a coluna mais
        estreita (centralizada) e o trilho se posiciona a partir da barra. */
@@ -358,6 +388,22 @@
   will-change: transform, opacity;
 }
 
+/* Trilho lateral: exatamente a troca de cartões da barra inferior, adaptada
+   ao eixo horizontal. O deslocamento vem em px (escrito pelo nav-motion)
+   porque o cartão do trilho é muito mais alto que a barra: em porcentagem o
+   mesmo multiplicador daria centenas de pixels. */
+.rail-bar-main {
+  opacity: calc(1 - var(--nav-swap));
+  transform: translateX(var(--rail-main-x, 0px)) rotate(var(--mainbar-tilt));
+  will-change: transform, opacity;
+}
+
+.rail-bar-controls {
+  opacity: var(--nav-swap);
+  transform: translateX(var(--rail-bar-x, 0px)) rotate(var(--bar-tilt));
+  will-change: transform, opacity;
+}
+
 /* Pílula do gesto de voltar: ocupa o vão entre a borda do celular e
    a borda da tela que está sendo arrastada, centralizada na vertical.
    A cor é o inverso do tema (branca no escuro, preta no claro) e não há
@@ -396,6 +442,19 @@
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.01em;
+}
+
+/* Com o trilho ativo (tablet/monitor), a pílula do gesto de voltar sai de
+   baixo da barra lateral em vez de aparecer sobre ela no meio da tela:
+   desce para logo abaixo do cartão do trilho e passa a ser desenhada por
+   baixo dele (z 35 < 40 da barra lateral, e ainda acima das camadas de
+   tela, que são z 30). */
+@media (min-width: 600px) and (min-height: 600px) {
+  .back-pill {
+    top: calc(50% + var(--rail-card-half, 101px) + 12px);
+    transform: none;
+    z-index: 35;
+  }
 }
 
 /* Modo de efeitos reduzidos: mantém a navegação e a legibilidade, mas

@@ -8,14 +8,16 @@ import {
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../components/ui/accordion';
 import { WorkSymbols } from '../components/WorkSymbols';
+import { ProgressRing } from '../components/ProgressRing';
 import { Loading, ErrorState } from '../components/States';
 import { CollapsingPage } from '../components/CollapsingPage';
 import { WorkTopBar } from '../components/WorkTopBar';
-import { getWorkDetails } from '../services/ao3';
+import { getChapter, getWorkDetails } from '../services/ao3';
+import { cache } from '../services/cache';
 import type { WorkDetail, WorkChapterEntry } from '../types/work';
 import { useWorkStore } from '../store/useWorkStore';
 import { isCancelError } from '../services/cancel';
@@ -164,6 +166,8 @@ export function WorkPage() {
   const [failed, setFailed] = useState<unknown | null>(null);
   const [downloading, setDownloading] = useState<{ done: number; total: number } | null>(null);
   const [offlineDone, setOfflineDone] = useState<number | null>(null);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [tab, setTab] = useState('about');
   const titleRef = useRef<HTMLDivElement>(null);
   const cancelDownload = useRef(false);
@@ -247,46 +251,68 @@ export function WorkPage() {
     && work.stats.chaptersTotal === work.stats.chaptersPosted;
   const isSingle = work.chapters.length <= 1 && !work.chaptersUnknown;
 
-  const downloadOffline = async () => {
-    if (downloading) return;
+  // Lista de capítulos para o modal de download (obra sem índice ainda tem o
+  // capítulo único, que é a própria obra).
+  const downloadChaptersList = work.chapters.length > 0
+    ? work.chapters
+    : [{ index: 1, id: work.id, title: work.title, publishedAt: '' }];
+  const downloadedIds = offlineEntry?.chapterIds ?? [];
+  const pendingChapters = downloadChaptersList.filter((c) => !downloadedIds.includes(c.id));
+  const allPendingPicked = pendingChapters.length > 0 && picked.length === pendingChapters.length;
+
+  const openDownload = () => {
+    // Já vem com os que faltam marcados; os baixados ficam travados e marcados.
+    setPicked(pendingChapters.map((c) => c.id));
+    setDownloadOpen(true);
+  };
+
+  const togglePick = (chapterId: string) => {
+    setPicked((cur) => (cur.includes(chapterId) ? cur.filter((x) => x !== chapterId) : [...cur, chapterId]));
+  };
+
+  const downloadChapters = async (ids: string[]) => {
+    if (downloading || ids.length === 0) return;
     cancelDownload.current = false;
     downloadCtrl.current?.abort();
     const ctrl = new AbortController();
     downloadCtrl.current = ctrl;
     setOfflineDone(null);
-    const list = work.chapters.length > 0 ? work.chapters : [{ index: 1, id: work.id, title: work.title, publishedAt: '' }];
+    setDownloadOpen(false);
+    const list = downloadChaptersList.filter((c) => ids.includes(c.id));
     setDownloading({ done: 0, total: list.length });
-    const { getChapter } = await import('../services/ao3');
-    const { cache } = await import('../services/cache');
-    // Só entra no registro offline o que realmente ficou em cache.
-    const savedIds: string[] = [];
+    // O registro offline é a união do que já estava baixado com o que ficou em
+    // cache nesta rodada (baixar de novo só completa a coleção).
+    const savedIds: string[] = [...downloadedIds];
     for (let i = 0; i < list.length; i++) {
       if (cancelDownload.current || ctrl.signal.aborted) break;
-      const ch = list[i];
-      if (ch) {
-        if (await cache.getChapter(`${work.id}:${ch.id}`)) {
-          savedIds.push(ch.id);
-        } else {
+      const ch = list[i]!;
+      if (!savedIds.includes(ch.id)) {
+        if (!(await cache.getChapter(`${work.id}:${ch.id}`))) {
           try {
             await getChapter(ch.id, work.id, { signal: ctrl.signal });
-            if (await cache.getChapter(`${work.id}:${ch.id}`)) savedIds.push(ch.id);
           } catch { /* segue para o próximo */ }
         }
+        if (await cache.getChapter(`${work.id}:${ch.id}`)) savedIds.push(ch.id);
       }
       setDownloading({ done: i + 1, total: list.length });
     }
     const cancelled = cancelDownload.current || ctrl.signal.aborted;
     setDownloading(null);
     if (!cancelled && savedIds.length > 0) {
+      // Mantém a ordem da obra, para a lista offline seguir a numeração real.
+      const order = new Map(downloadChaptersList.map((c, i) => [c.id, i]));
+      savedIds.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
       setOfflineDone(savedIds.length);
       setOffline({
         id: work.id, title: work.title, author: work.author,
         nChapters: savedIds.length, chapterIds: savedIds,
-        downloadedAt: nowIso(),
+        // Preserva a data do primeiro download ao completar depois.
+        downloadedAt: offlineEntry?.downloadedAt ?? nowIso(),
         rating: work.rating,
         symbols: work.symbols,
         language: work.language,
-        chapterTitles: Object.fromEntries(work.chapters.map((c) => [c.id, c.title])),
+        chapterTitles: Object.fromEntries(downloadChaptersList.map((c) => [c.id, c.title])),
+        chapterNumbers: Object.fromEntries(downloadChaptersList.map((c) => [c.id, c.index])),
       });
     } else if (!cancelled) {
       notifyError(new Error(t('work.download_failed')));
@@ -339,26 +365,26 @@ export function WorkPage() {
             onClick={() => openChapter(c)}
             className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-none border-b border-border/60 px-4 py-3 text-left last:border-0 hover:bg-muted/60"
           >
-            <span
-              className={cn(
-                'flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[13px] font-bold',
-                isLastRead && 'bg-foreground text-background',
-              )}
-            >
-              {c.index}
+            {/* O progresso vira um anel em volta do número do capítulo, com a
+                porcentagem logo abaixo da bolinha. */}
+            <span className="flex shrink-0 flex-col items-center gap-1">
+              <ProgressRing value={pct} size={42} stroke={3}>
+                <span
+                  className={cn(
+                    'flex h-8 w-8 items-center justify-center rounded-full bg-muted text-[13px] font-bold',
+                    isLastRead && 'bg-foreground text-background',
+                  )}
+                >
+                  {c.index}
+                </span>
+              </ProgressRing>
+              <span className="text-[10px] font-bold leading-none tabular-nums text-muted-foreground">
+                {Math.round(pct)}%
+              </span>
             </span>
             <span className="min-w-0 flex-1">
               <span className={cn('block truncate text-sm', isRead ? 'text-muted-foreground' : 'font-bold')}>{c.title}</span>
               {!!c.publishedAt && <span className="block text-xs text-muted-foreground">{c.publishedAt}</span>}
-              <span className="mt-1.5 flex items-center gap-2">
-                <Progress value={pct} className="h-1 flex-1" />
-                <span className="w-8 shrink-0 text-right text-[10px] font-bold text-muted-foreground">{Math.round(pct)}%</span>
-                {isLastRead && (
-                  <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold leading-none text-primary">
-                    {t('work.last_read')}
-                  </span>
-                )}
-              </span>
             </span>
             {isRead ? <Check size={18} className="shrink-0 text-muted-foreground" /> : <ChevronRight size={18} className="shrink-0 text-muted-foreground" />}
           </Button>
@@ -405,10 +431,29 @@ export function WorkPage() {
             </div>
             <Button
               size="sm"
-              className="h-10 w-full gap-1.5 rounded-full"
+              className="h-10 w-full gap-2 rounded-full"
               onClick={() => openChapter({ index: 0, id: targetChapter, title: '', publishedAt: '' })}
             >
-              <Play size={14} /> {last ? t('work.continue') : t('work.start')}
+              {/* Com progresso, o play fica dentro de um anel na cor do texto
+                  do botão (o mesmo traço do texto, só mais apagado na trilha). */}
+              {last ? (
+                <ProgressRing
+                  value={last.progressPercent}
+                  size={20}
+                  stroke={2}
+                  trackClassName="stroke-current opacity-30"
+                  indicatorClassName="stroke-current"
+                >
+                  <Play size={12} className="size-3" />
+                </ProgressRing>
+              ) : (
+                <Play size={14} />
+              )}
+              <span className="min-w-0 truncate">
+                {last
+                  ? `${last.chapterNumber !== undefined ? `${t('library.chapter')} ${last.chapterNumber}: ` : ''}${t('library.read_percent', { p: Math.round(last.progressPercent) })}`
+                  : t('work.start')}
+              </span>
             </Button>
           </div>
         </div>
@@ -426,7 +471,7 @@ export function WorkPage() {
             icon={<Download size={22} />}
             label={t('work.download')}
             disabled={downloading !== null}
-            onClick={() => void downloadOffline()}
+            onClick={openDownload}
           />
           <ActionPill
             icon={<Share2 size={22} />}
@@ -476,18 +521,6 @@ export function WorkPage() {
           </div>
         )}
 
-        {last && last.progressPercent > 0 && (
-          <div className="mt-3 rounded-2xl bg-muted px-4 py-3">
-            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
-              <span>{t('library.read_percent', { p: Math.round(last.progressPercent) })}</span>
-              {last.chapterNumber !== undefined && (
-                <span className="text-muted-foreground">{t('library.chapter')} {last.chapterNumber}</span>
-              )}
-            </div>
-            <Progress value={last.progressPercent} className="h-1.5" />
-          </div>
-        )}
-
         {/* Metadados | Capítulos (one-shot mostra só os metadados) */}
         {isSingle ? (
           <div className="mt-5 pb-4">{aboutContent}</div>
@@ -511,6 +544,86 @@ export function WorkPage() {
       </div>
 
       </div>
+
+      {/* Download por capítulos: os já baixados aparecem marcados e travados,
+          e o que faltar vem pré-selecionado. */}
+      <Dialog open={downloadOpen} onOpenChange={setDownloadOpen}>
+        <DialogContent className="max-h-[85dvh]">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">{t('work.download_title')}</DialogTitle>
+            <DialogDescription>{t('work.download_hint')}</DialogDescription>
+          </DialogHeader>
+
+          <div className="-mt-2 flex items-center justify-between gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-auto p-0 text-xs font-bold"
+              disabled={pendingChapters.length === 0}
+              onClick={() => setPicked(allPendingPicked ? [] : pendingChapters.map((c) => c.id))}
+            >
+              {allPendingPicked ? t('work.download_clear') : t('work.download_select_all')}
+            </Button>
+            <span className="text-xs font-bold text-muted-foreground">
+              {t('work.download_selected', { n: picked.length })}
+            </span>
+          </div>
+
+          <div className="-mx-2 max-h-[45dvh] overflow-y-auto overscroll-contain px-2">
+            {pendingChapters.length === 0 && (
+              <p className="px-2 py-3 text-xs font-bold text-muted-foreground">
+                {t('work.download_all_saved')}
+              </p>
+            )}
+            {downloadChaptersList.map((c) => {
+              const saved = downloadedIds.includes(c.id);
+              const active = saved || picked.includes(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={saved}
+                  aria-pressed={active}
+                  onClick={() => togglePick(c.id)}
+                  className={cn(
+                    'flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors',
+                    saved ? 'cursor-default opacity-60' : 'hover:bg-muted/60',
+                  )}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[13px] font-bold">
+                    {c.index}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">
+                      {c.title || t('work.chapter_fallback', { n: c.index })}
+                    </span>
+                    {saved && (
+                      <span className="text-[11px] font-bold text-primary">{t('work.downloaded')}</span>
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
+                      active ? 'border-primary bg-primary text-primary-foreground' : 'border-border',
+                    )}
+                  >
+                    {active && <Check size={13} strokeWidth={3} />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDownloadOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={() => void downloadChapters(picked)} disabled={picked.length === 0}>
+              <Download size={16} /> {t('work.download_action', { n: picked.length })}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={matureOpen} onOpenChange={(o) => { if (!o) navigate(-1); }}>
         <DialogContent>

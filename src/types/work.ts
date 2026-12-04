@@ -27,6 +27,8 @@ export interface OfflineWork {
   symbols?: WorkSymbols;
   language?: string;
   chapterTitles?: Record<string, string>;
+  /** Número de cada capítulo na obra (não a posição na lista baixada). */
+  chapterNumbers?: Record<string, number>;
 }
 export interface WorkDetail extends Work {
   prefaceHtml: string; associations: string[];

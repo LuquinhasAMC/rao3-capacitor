@@ -21,20 +21,28 @@ const MAIN_ITEMS = [
 const CHIP =
   'flex h-full flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-muted text-[11px] font-semibold text-muted-foreground transition-colors active:text-foreground hover:bg-muted hover:text-foreground';
 
+// Mesmo chip, adaptado ao trilho: sem `flex-1`/`h-full` (no trilho cada item
+// tem altura fixa própria) e com o mesmo raio de base do grupo vertical
+// (`.rail-subnav` sobrescreve por posição, como `.settings-subnav` faz na
+// barra inferior).
+const RAIL_CHIP =
+  'flex h-[60px] flex-col items-center justify-center gap-0.5 rounded-xl bg-muted text-[11px] font-semibold text-muted-foreground transition-colors duration-200 active:text-foreground hover:bg-muted hover:text-foreground';
+
 type ItemRect = { left: number; top: number; width: number; height: number };
 
 /** Botão do trilho lateral (voltar / topo / fim). */
 function RailButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
+    <Button
+      variant="ghost"
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="flex h-[60px] flex-col items-center justify-center gap-1 rounded-[20px] bg-muted text-[10px] font-semibold text-muted-foreground transition-colors hover:text-foreground active:text-foreground"
+      className={RAIL_CHIP}
     >
       {children}
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -329,19 +337,32 @@ export function BottomNav() {
           // Trilho flutuante: acompanha o limite da coluna de conteúdo em vez
           // de colar na borda da tela em monitores largos.
           left: 'var(--nav-rail-left)',
-          transform: 'translateY(calc(var(--bars-hide, 0) * 140%))',
+          // Mesma saída da barra inferior (--bars-hide), adaptada ao trilho:
+          // em vez de descer 140% da própria altura — que, num trilho de tela
+          // inteira, o tiraria de cena no primeiro ponto da animação —, ele
+          // desliza pela borda esquerda percorrendo exatamente a distância
+          // até ficar fora da tela (posição à esquerda + largura do trilho).
+          transform:
+            'translateX(calc(var(--bars-hide, 0) * (var(--nav-rail-left) + var(--nav-rail)) * -1))',
           paddingTop: 'env(safe-area-inset-top)',
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
       >
-        <div className="flex h-full flex-col items-center justify-center gap-3">
-          {isTab && !isReader && (
+        {/* Mesma estrutura da barra inferior: os dois cartões sempre montados,
+            empilhados na mesma célula e trocados pela animação (só mudam os
+            pointer-events e o aria). */}
+        <div className="grid h-full w-full grid-cols-1 grid-rows-1 place-items-center">
           <div
-            className={cn('bottom-bar-main relative z-10 w-[72px]', 'pointer-events-auto')}
+            className={cn(
+              'rail-bar-main relative z-10 col-start-1 row-start-1 w-[72px]',
+              isTab && !isReader ? 'pointer-events-auto' : 'pointer-events-none',
+            )}
+            aria-hidden={!isTab || isReader}
           >
             <div
               className={cn(
                 'relative flex touch-none flex-col items-stretch gap-1 rounded-[26px] border bg-card p-1.5 shadow-lg',
+                (!isTab || isReader) && 'pointer-events-none',
               )}
               onPointerDown={startPillDrag}
               onPointerMove={movePillDrag}
@@ -381,21 +402,30 @@ export function BottomNav() {
               ))}
             </div>
           </div>
-          )}
-
-          {!isTab && !isReader && (
-            <div className="flex w-[72px] flex-col items-stretch gap-1 rounded-[26px] border bg-card p-1.5 shadow-lg">
+          <div
+            className={cn(
+              'rail-bar-controls relative z-0 col-start-1 row-start-1 w-[72px]',
+              !isTab && !isReader ? 'pointer-events-auto' : 'pointer-events-none',
+            )}
+            aria-hidden={isTab || isReader}
+          >
+            <nav
+              className={cn(
+                'rail-subnav flex flex-col items-stretch gap-1 rounded-[26px] border bg-card p-1.5 shadow-lg',
+                (isTab || isReader) && 'pointer-events-none',
+              )}
+            >
               <RailButton label={t('nav.back')} onClick={() => navigate(-1)}>
-                <ArrowLeft size={20} strokeWidth={2} />
+                <ArrowLeft size={22} strokeWidth={2} />
               </RailButton>
               <RailButton label={t('nav.top')} onClick={() => scrollActiveScreen('top')}>
-                <ArrowUpToLine size={20} strokeWidth={2} />
+                <ArrowUpToLine size={22} strokeWidth={2} />
               </RailButton>
               <RailButton label={t('nav.bottom')} onClick={() => scrollActiveScreen('bottom')}>
-                <ArrowDownToLine size={20} strokeWidth={2} />
+                <ArrowDownToLine size={22} strokeWidth={2} />
               </RailButton>
-            </div>
-          )}
+            </nav>
+          </div>
         </div>
       </div>
     );

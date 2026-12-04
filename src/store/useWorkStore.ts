@@ -30,6 +30,8 @@ interface WorkState {
   clearHistory: (id?: string) => void;
   setOffline: (w: OfflineWork) => void;
   removeOffline: (id: string) => void;
+  /** Apaga capítulos específicos de uma obra baixada (some a obra se sobrar nenhum). */
+  removeOfflineChapters: (id: string, chapterIds: string[]) => void;
   importData: (data: BackupPayload, mode: 'merge' | 'replace') => ImportResult;
 }
 const load = <T,>(k: string, fb: T): T => storage.get<T>(k) ?? fb;
@@ -91,6 +93,32 @@ export const useWorkStore = create<WorkState>((set, get) => ({
     if (entry) {
       void Promise.all(entry.chapterIds.map((ch) => idbDel('chapters', `chapter:${id}:${ch}`))).catch(() => undefined);
     }
+  },
+  removeOfflineChapters: (id, chapterIds) => {
+    const entry = get().offline[id];
+    if (!entry) return;
+    const removing = chapterIds.filter((ch) => entry.chapterIds.includes(ch));
+    if (removing.length === 0) return;
+    // Apaga o conteúdo baixado desses capítulos, não só o registro.
+    void Promise.all(removing.map((ch) => idbDel('chapters', `chapter:${id}:${ch}`))).catch(() => undefined);
+    const remaining = entry.chapterIds.filter((ch) => !removing.includes(ch));
+    if (remaining.length === 0) {
+      get().removeOffline(id);
+      return;
+    }
+    const chapterTitles = { ...(entry.chapterTitles ?? {}) };
+    const chapterNumbers = { ...(entry.chapterNumbers ?? {}) };
+    removing.forEach((ch) => {
+      delete chapterTitles[ch];
+      delete chapterNumbers[ch];
+    });
+    get().setOffline({
+      ...entry,
+      chapterIds: remaining,
+      nChapters: remaining.length,
+      chapterTitles,
+      chapterNumbers,
+    });
   },
   importData: (data, mode) => {
     const { favorites, favoriteWorks, history } = get();

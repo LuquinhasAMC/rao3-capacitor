@@ -6,10 +6,22 @@ interface ProgressRingProps {
   children?: React.ReactNode;
   /** Esconde só o anel (o conteúdo central continua visível). */
   hideTrack?: boolean;
+  /** Classes das cores dos traços (por padrão: borda na trilha e primária no indicador). */
+  trackClassName?: string;
+  indicatorClassName?: string;
 }
 
 /** Anel de progresso circular (topBar da leitura, card de continuar lendo). */
-export function ProgressRing({ value, size = 56, stroke = 5, className, children, hideTrack }: ProgressRingProps) {
+export function ProgressRing({
+  value,
+  size = 56,
+  stroke = 5,
+  className,
+  children,
+  hideTrack,
+  trackClassName = 'stroke-border',
+  indicatorClassName = 'stroke-primary',
+}: ProgressRingProps) {
   const r = Math.max(1, (size - stroke) / 2);
   const c = 2 * Math.PI * r;
   const clamped = Math.min(100, Math.max(0, value));
@@ -22,10 +34,14 @@ export function ProgressRing({ value, size = 56, stroke = 5, className, children
       aria-valuemin={0}
       aria-valuemax={100}
     >
+      {/* `size-full` (além dos atributos width/height) impede que o
+          `[&_svg:not([class*='size-'])]:size-4` do Button encolha o anel para
+          16px quando ele aparece dentro de um botão, como nas linhas de
+          capítulo. */}
       <svg
         width={size}
         height={size}
-        className={`-rotate-90 transition-opacity duration-200 ${hideTrack ? 'opacity-0' : ''}`}
+        className={`size-full -rotate-90 transition-opacity duration-200 ${hideTrack ? 'opacity-0' : ''}`}
       >
         <circle
           cx={size / 2}
@@ -33,7 +49,7 @@ export function ProgressRing({ value, size = 56, stroke = 5, className, children
           r={r}
           fill="none"
           strokeWidth={stroke}
-          className="stroke-border"
+          className={trackClassName}
         />
         <circle
           cx={size / 2}
@@ -44,7 +60,7 @@ export function ProgressRing({ value, size = 56, stroke = 5, className, children
           strokeLinecap="round"
           strokeDasharray={c}
           strokeDashoffset={c - (clamped / 100) * c}
-          className="stroke-primary"
+          className={indicatorClassName}
           style={{ transition: 'stroke-dashoffset 0.25s ease-out' }}
         />
       </svg>

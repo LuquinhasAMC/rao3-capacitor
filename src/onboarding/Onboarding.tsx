@@ -117,6 +117,12 @@ export function Onboarding() {
     }
   };
 
+  // Área segura no topo (status bar): usada dentro da faixa, que passa a
+  // existir desde o topo da tela — a status bar fica sobre a faixa, não
+  // sobre um vão vazio. `--app-safe-top` cobre o edge-to-edge do Android.
+  const safeTop = 'max(env(safe-area-inset-top, 0px), var(--app-safe-top, 0px))';
+  const barHeight = '3.5rem';
+
   const last = index === STEPS.length - 1;
   const StepIcon = STEP_ICONS[step] ?? BookOpenText;
   const stepTitle = t(`onboarding.${step}_title`);
@@ -151,7 +157,7 @@ export function Onboarding() {
         <header
           ref={barRef}
           className="sticky top-0 z-30 border-b border-transparent transition-colors duration-200"
-          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+          style={{ paddingTop: safeTop }}
         >
           <div className="mx-auto flex h-14 w-full max-w-md items-center px-5">
             <span
@@ -164,10 +170,20 @@ export function Onboarding() {
           </div>
         </header>
 
-        <section ref={heroRef} className="-mt-14 border-b border-border/60 bg-muted/55">
+        <section
+          ref={heroRef}
+          className="border-b border-border/60 bg-muted/55"
+          style={{
+            // Sobe sob a barra (e sob a status bar) para o fundo da faixa
+            // começar no topo da tela; o recuo interno mantém o conteúdo
+            // abaixo da barra.
+            marginTop: `calc(-1 * (${barHeight} + ${safeTop} + 1px))`,
+            paddingTop: safeTop,
+          }}
+        >
           <div
             className="mx-auto flex h-72 w-full max-w-md flex-col justify-end gap-4 px-5 pb-5"
-            style={{ paddingTop: 'max(3.5rem, var(--app-safe-top))' }}
+            style={{ paddingTop: barHeight }}
           >
             <StepIcon
               size={136}
