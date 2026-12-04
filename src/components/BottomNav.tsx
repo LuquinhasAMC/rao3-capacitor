@@ -93,6 +93,12 @@ export function BottomNav() {
   const pillPosRef = useRef(0);
   const pillWidthRef = useRef(0);
   const pillDragPosRef = useRef<number | null>(null);
+  // Centros dos itens em coordenadas de tela, medidos uma vez no começo do
+  // arraste: durante o gesto as posições não mudam, então não há por que ler
+  // o layout a cada evento de ponteiro.
+  const dragRects = useRef<ItemRect[]>([]);
+  const dragFrame = useRef(0);
+  const pendingPointer = useRef<number | null>(null);
   const pillDrag = useRef<{
     pointerId: number;
     /** Onde o dedo tocou (coordenada de tela). */
@@ -195,40 +201,44 @@ export function BottomNav() {
       moved: false,
       captured: false,
     };
+    dragRects.current = itemRefs.current.map((el) => {
+      if (!el) return { left: 0, top: 0, width: 0, height: 0 };
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    });
+    pendingPointer.current = null;
     pillDragPosRef.current = pos;
     syncPill();
     // Não captura no toque: assim o clique normal da aba continua funcionando.
     // A captura só começa quando o gesto vira arraste de verdade.
   };
 
-  const movePillDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+  /**
+   * Aplica o arraste da pílula uma vez por frame. O dedo emite eventos acima
+   * da taxa de quadros; aplicar em cada evento reescreve o estilo da pílula
+   * (e das três telas de aba, pela store) várias vezes no mesmo frame.
+   */
+  const applyPillDragFrame = () => {
+    dragFrame.current = 0;
     const d = pillDrag.current;
-    if (!d || d.pointerId !== e.pointerId) return;
+    const pos = pendingPointer.current;
+    pendingPointer.current = null;
+    if (!d || pos === null) return;
     const items = itemsRef.current;
+    const rects = dragRects.current;
     if (items.length < MAIN_ITEMS.length) return;
     const vertical = wideRef.current;
-    const pos = vertical ? e.clientY : e.clientX;
     const delta = pos - d.startPointer;
-    if (!d.moved && Math.abs(delta) < 8) return;
-    d.moved = true;
-    if (!d.captured) {
-      d.captured = true;
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch { /* WebView antigo */ }
-    }
     const dir = delta > 0 ? 1 : -1;
     // O alvo é o item mais próximo do dedo, mas o primeiro movimento sempre
     // destrava pelo menos a aba vizinha. Isso permite ir de Biblioteca a
     // Ajustes sem começar o gesto em Explorar.
     let nearest = d.active;
     let best = Number.POSITIVE_INFINITY;
-    items.forEach((_item, i) => {
-      const el = itemRefs.current[i];
-      if (!el) return;
+    rects.forEach((rect, i) => {
+      if (i >= items.length) return;
       // Centro do item na tela: o dedo está em coordenadas de viewport,
       // enquanto offsetTop/offsetLeft são relativos ao cartão.
-      const rect = el.getBoundingClientRect();
       const center = vertical ? rect.top + rect.height / 2 : rect.left + rect.width / 2;
       const distance = Math.abs(center - pos);
       if (distance < best) {
@@ -268,12 +278,40 @@ export function BottomNav() {
     useTabMotion.getState().drag(span === 0 ? 0 : (pillPos - fromPos) / span);
     pillDragPosRef.current = pillPos;
     syncPill();
+  };
+
+  /** Aplica agora o último movimento pendente (usado ao soltar o dedo). */
+  const flushPillDragFrame = () => {
+    if (dragFrame.current) {
+      cancelAnimationFrame(dragFrame.current);
+      dragFrame.current = 0;
+    }
+    applyPillDragFrame();
+  };
+
+  const movePillDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = pillDrag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (itemsRef.current.length < MAIN_ITEMS.length) return;
+    const pos = wideRef.current ? e.clientY : e.clientX;
+    const delta = pos - d.startPointer;
+    if (!d.moved && Math.abs(delta) < 8) return;
+    d.moved = true;
+    if (!d.captured) {
+      d.captured = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch { /* WebView antigo */ }
+    }
+    pendingPointer.current = pos;
+    if (!dragFrame.current) dragFrame.current = requestAnimationFrame(applyPillDragFrame);
     e.preventDefault();
   };
 
   const finishPillDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = pillDrag.current;
     if (!d || d.pointerId !== e.pointerId) return;
+    flushPillDragFrame();
     pillDrag.current = null;
     const vertical = wideRef.current;
     const finalPos = pillDragPosRef.current ?? pillPosRef.current;
@@ -311,6 +349,11 @@ export function BottomNav() {
   const cancelPillDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = pillDrag.current;
     if (!d || d.pointerId !== e.pointerId) return;
+    if (dragFrame.current) {
+      cancelAnimationFrame(dragFrame.current);
+      dragFrame.current = 0;
+    }
+    pendingPointer.current = null;
     pillDrag.current = null;
     pillDragPosRef.current = null;
     if (d.moved) {

@@ -47,9 +47,17 @@ export function WorkTopBar({
     // Impede o header de "passar do ponto": coberto título+autor, nada muda.
     const capped = Math.min(scrollTop, collapse);
     const progress = clamp01(capped / collapse);
-    bar.dataset.solid = capped > 4 ? 'true' : 'false';
-    if (barTitleRef.current) {
-      barTitleRef.current.style.opacity = `${clamp01(progress * 2.2)}`;
+    // Escrever atributo/estilo a cada frame invalida o estilo deste header
+    // (que carrega backdrop-filter) mesmo quando o valor não mudou — e ele
+    // muda só no início da rolagem e no fim do trecho que cobre o título.
+    // Gravar apenas a diferença evita recálculo de estilo e recomposição do
+    // desfoque em quase todos os frames da rolagem.
+    const solid = capped > 4 ? 'true' : 'false';
+    if (bar.dataset.solid !== solid) bar.dataset.solid = solid;
+    const title = barTitleRef.current;
+    if (title) {
+      const opacity = `${Math.round(clamp01(progress * 2.2) * 20) / 20}`;
+      if (title.style.opacity !== opacity) title.style.opacity = opacity;
     }
   }, []);
 

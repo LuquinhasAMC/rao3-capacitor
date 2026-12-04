@@ -1,9 +1,8 @@
 // Endpoints públicos do AO3. Apenas conteúdo público — sem login.
 export const AO3_URL = 'https://archiveofourown.org';
-export const USER_AGENT = 'RAO3/1.0 - Educational Fanfiction Reader (contact: email@example.com)';
+export const USER_AGENT = 'RAO3/1.0 - fanfiction reader (contact: email@example.com)';
 // Formulário oficial de doações da OTW (Organization for Transformative Works).
 export const OTW_SUPPORT_URL = 'https://otw.org/donate';
-export const APP_BUILD = 'cap.3';
 
 // Valor do rótulo de categoria -> classe do ícone no AO3 (usada também no parse).
 export const CATEGORY_CLASS_BY_VALUE: Record<string, string> = {

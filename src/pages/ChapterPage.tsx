@@ -138,10 +138,10 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
   // Sai do fullscreen ao sair da tela.
   useEffect(() => () => setFullscreen(false), [setFullscreen]);
 
-  // Salva o avanço (1% em 1%, a partir de 1%), com título e nº do capítulo.
-  useEffect(() => {
-    const p = progressRef.current;
-    if (p >= 1 && p - lastSavedRef.current >= 1) {
+  // Grava o avanço com título e nº do capítulo.
+  const persistProgress = useCallback(
+    (p: number) => {
+      if (p < 1) return;
       lastSavedRef.current = p;
       const resolved = resolveProgressMeta(workId, chapter.id);
       updateProgress({
@@ -153,8 +153,45 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
         chapterNumber: saved?.chapterNumber ?? resolved.chapterNumber,
         chapterProgress: { [chapter.id]: p },
       });
-    }
-  }, [progress, updateProgress, workId, chapter.id, saved?.workTitle, saved?.chapterNumber]);
+    },
+    [updateProgress, workId, chapter.id, saved?.workTitle, saved?.chapterNumber],
+  );
+
+  // O histórico inteiro é serializado no localStorage a cada gravação e a
+  // atualização re-renderiza tudo o que assina a store — inclusive a aba que
+  // ficou montada atrás do leitor. Gravar a cada 1% de rolagem fazia isso
+  // várias vezes por segundo, travando a leitura. O valor exato continua no
+  // progressRef; aqui a gravação é agrupada (no máximo uma a cada 1,5s) e
+  // forçada ao sair do capítulo / mandar o app para segundo plano.
+  const saveTimer = useRef(0);
+  useEffect(() => {
+    if (progressRef.current - lastSavedRef.current < 1) return;
+    if (saveTimer.current) return;
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = 0;
+      const p = progressRef.current;
+      if (p - lastSavedRef.current >= 1) persistProgress(p);
+    }, 1500);
+  }, [progress, persistProgress]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (saveTimer.current) {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = 0;
+      }
+      const p = progressRef.current;
+      if (p - lastSavedRef.current >= 1) persistProgress(p);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      flush();
+    };
+  }, [persistProgress]);
 
   // Restaura a posição salva ao abrir o capítulo (1x por capítulo).
   // Sem rolagem possível (texto curto), conta como 100% lido.
@@ -247,12 +284,33 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
     setFullscreen(false);
   };
 
-  const onScroll = () => {
+  // A rolagem é lida uma única vez por frame, direto do DOM: o evento `scroll`
+  // chega acima da taxa de quadros do aparelho e cada leitura de
+  // scrollHeight/clientHeight pode forçar um recálculo de layout. Com o
+  // listener passivo + rAF, o texto acompanha o dedo e o layout é lido no
+  // máximo 60/120 vezes por segundo.
+  useEffect(() => {
     const el = textScrollerRef.current;
     if (!el) return;
-    const max = el.scrollHeight - el.clientHeight;
-    commitProgress(max > 0 ? (el.scrollTop / max) * 100 : 100);
-  };
+    let frame = 0;
+    let lastTop = -1;
+    const read = () => {
+      frame = 0;
+      const top = el.scrollTop;
+      if (top === lastTop) return;
+      lastTop = top;
+      const max = el.scrollHeight - el.clientHeight;
+      commitProgress(max > 0 ? (top / max) * 100 : 100);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    el.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', schedule);
+    };
+  }, [commitProgress]);
 
   const pokeFloatButton = () => {
     setFloatVisible(true);
@@ -484,7 +542,6 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
         <div className="flex min-h-0 w-full flex-1 flex-col">
           <div
             ref={textScrollerRef}
-            onScroll={onScroll}
             className={`min-h-0 flex-1 touch-pan-y-pinch overflow-y-auto bg-muted p-5 transition-[margin,border-radius] duration-300 ${fullscreen ? 'mx-0 rounded-3xl' : wide ? 'mb-3 mr-3 rounded-3xl' : 'mx-4 rounded-3xl'}`}
           >
             <h2 className="text-[20px] font-bold leading-tight">{chapter.title}</h2>

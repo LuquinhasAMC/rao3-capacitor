@@ -18,6 +18,10 @@ export default defineConfig({
   },
   plugins: [react(), tailwindcss()],
   server: {
+    // Escuta em todas as interfaces (0.0.0.0): além do 127.0.0.1, o dev server
+    // responde pelo IP da máquina na rede local, para abrir o app no tablet ou
+    // no celular durante o desenvolvimento. O proxy /ao3 também vale para eles.
+    host: true,
     proxy: {
       '/ao3': {
         target: 'https://archiveofourown.org',

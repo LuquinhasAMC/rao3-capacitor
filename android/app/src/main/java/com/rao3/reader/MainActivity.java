@@ -3,7 +3,10 @@ package com.rao3.reader;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
@@ -31,7 +34,39 @@ public class MainActivity extends BridgeActivity {
         // fora dela.
         webView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                 applyEdgeGestureExclusion(webView));
-        webView.post(() -> applyEdgeGestureExclusion(webView));
+        webView.post(() -> {
+            applyEdgeGestureExclusion(webView);
+            requestMaxRefreshRate();
+        });
+    }
+
+    /**
+     * Pede a maior taxa de atualização que a tela suporta.
+     *
+     * Por padrão, a plataforma vota "Normal" (60 Hz) para as Views de um app
+     * que não se pronuncia — o Chrome pede taxa alta e por isso as mesmas
+     * animações parecem mais fluidas no navegador do que na WebView. Sem este
+     * pedido, o painel de 90/120 Hz fica preso em 60 Hz no app instalado.
+     *
+     * preferredRefreshRate é o jeito de pedir isso pela janela, e pela
+     * documentação equivale a chamar Surface.setFrameRate. A taxa só é usada
+     * quando há frame novo: em repouso o sistema volta a baixar a frequência.
+     */
+    private void requestMaxRefreshRate() {
+        Window window = getWindow();
+        if (window == null) return;
+        float max = 0f;
+        @SuppressWarnings("deprecation")
+        Display display = getWindowManager().getDefaultDisplay();
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getRefreshRate() > max) max = mode.getRefreshRate();
+        }
+        if (max <= 0f) return;
+        WindowManager.LayoutParams attrs = window.getAttributes();
+        if (attrs.preferredRefreshRate != max) {
+            attrs.preferredRefreshRate = max;
+            window.setAttributes(attrs);
+        }
     }
 
     private void applyEdgeGestureExclusion(WebView webView) {

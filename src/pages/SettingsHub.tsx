@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Wrench, BookOpen, Languages, Download, Info, ChevronRight } from 'lucide-react';
 import { MainTopBar } from '../components/MainTopBar';
 import { getAppVersion } from '../constants/version';
-import { APP_BUILD } from '../constants/ao3';
 
 const ITEMS = [
   { to: '/settings/appearance', icon: Wrench, titleKey: 'settings.appearance' },
@@ -33,7 +32,7 @@ export function SettingsHub() {
           ))}
         </nav>
         <p className="mt-3 text-center font-mono text-xs text-muted-foreground">
-          Read AO3 • {t('settings.version')} {version} ({APP_BUILD})
+          Read AO3 • {t('settings.version')} {version}
         </p>
       </div>
     </>
