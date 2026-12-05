@@ -16,7 +16,25 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version ?? "0.0.0"),
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    // O `define` só é aplicado no build; em desenvolvimento o Vite 8 não
+    // substitui o identificador, então a versão vinha do fallback ("0.0.0")
+    // nas telas de Ajustes/Sobre. O global abaixo vale apenas no dev server
+    // e é lido por src/constants/version.ts.
+    {
+      name: 'app-version-dev',
+      apply: 'serve',
+      transformIndexHtml: () => [
+        {
+          tag: 'script',
+          children: `window.__APP_VERSION__ = ${JSON.stringify(pkg.version ?? '0.0.0')};`,
+          injectTo: 'head-prepend',
+        },
+      ],
+    },
+  ],
   server: {
     // Escuta em todas as interfaces (0.0.0.0): além do 127.0.0.1, o dev server
     // responde pelo IP da máquina na rede local, para abrir o app no tablet ou

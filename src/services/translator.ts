@@ -1,5 +1,5 @@
 import { Language, Translation } from '@capacitor-mlkit/translation';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { idbDel, idbGet, idbKeys, idbSet } from './idb';
 import { storage } from './storage';
 import { hashParagraph } from '../utils/html';
@@ -11,6 +11,16 @@ import i18n from '../i18n';
 const TIDX_KEY = 'rao3.translations.index';
 const MAX_TEXT_ENTRIES = 1500;
 export const MODEL_ESTIMATE_MB = 30;
+
+/**
+ * Plugin local (Android) que baixa o modelo sem exigir Wi-Fi.
+ * O plugin oficial usa DownloadConditions.requireWifi(), então o download
+ * falhava em dados móveis; no iOS ele já permite conexão celular.
+ */
+interface TranslationDownloadPlugin {
+  downloadModel(options: { language: string }): Promise<void>;
+}
+const translationDownload = registerPlugin<TranslationDownloadPlugin>('TranslationDownload');
 
 function requireNative(): void {
   if (!Capacitor.isNativePlatform()) {
@@ -154,7 +164,13 @@ export async function translateBlocks(
 /** Baixa o modelo do idioma (com progresso real via reconciliação). */
 export async function ensureModel(lang: string): Promise<{ sizeMB: number }> {
   requireNative();
-  await Translation.downloadModel({ language: toLanguage(lang) });
+  const language = toLanguage(lang);
+  // APKs antigos (e o iOS) não têm o plugin local: seguem pelo plugin oficial.
+  if (Capacitor.isPluginAvailable('TranslationDownload')) {
+    await translationDownload.downloadModel({ language });
+  } else {
+    await Translation.downloadModel({ language });
+  }
   return { sizeMB: MODEL_ESTIMATE_MB };
 }
 

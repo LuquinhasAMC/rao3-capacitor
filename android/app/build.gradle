@@ -6,7 +6,7 @@ apply plugin: 'com.android.application'
 def appPackageJson = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
 def appVersionName = appPackageJson.version as String
 def appVersionParts = appVersionName.tokenize('.')
-// versionCode precisa só crescer: major entra na conta para 1.0.1 (2001) ficar
+// versionCode precisa só crescer: major entra na conta para 1.0.2 (2002) ficar
 // acima de 0.2.3 (1023) e o APK instalar por cima da versão anterior.
 def appVersionCode = 1000 + (appVersionParts[0] as Integer) * 1000 + (appVersionParts[1] as Integer) * 10 + (appVersionParts[2] as Integer)
 
@@ -50,6 +50,9 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
+    // Usado pelo plugin local de download de modelos de tradução.
+    def mlkitTranslateVersion = rootProject.hasProperty('mlkitTranslateVersion') ? rootProject.ext.mlkitTranslateVersion : '17.0.3'
+    implementation "com.google.mlkit:translate:$mlkitTranslateVersion"
 }
 
 apply from: 'capacitor.build.gradle'

@@ -397,7 +397,7 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
 
   return (
     <div
-      className="relative flex h-dvh flex-col bg-background text-foreground"
+      className="relative flex h-full flex-col overflow-hidden bg-background text-foreground"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
         paddingBottom: 'env(safe-area-inset-bottom)',
@@ -542,7 +542,7 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
         <div className="flex min-h-0 w-full flex-1 flex-col">
           <div
             ref={textScrollerRef}
-            className={`min-h-0 flex-1 touch-pan-y-pinch overflow-y-auto bg-muted p-5 transition-[margin,border-radius] duration-300 ${fullscreen ? 'mx-0 rounded-3xl' : wide ? 'mb-3 mr-3 rounded-3xl' : 'mx-4 rounded-3xl'}`}
+            className={`min-h-0 flex-1 touch-pan-y-pinch overscroll-y-contain overflow-y-auto bg-muted p-5 transition-[margin,border-radius] duration-300 ${fullscreen ? 'mx-0 rounded-3xl' : wide ? 'mb-3 mr-3 rounded-3xl' : 'mx-4 rounded-3xl'}`}
           >
             <h2 className="text-[20px] font-bold leading-tight">{chapter.title}</h2>
             {reader.showWordCount && (

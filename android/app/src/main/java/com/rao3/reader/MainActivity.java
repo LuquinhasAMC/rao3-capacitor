@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         // Plugin local precisa ser registrado antes do bridge carregar.
         registerPlugin(Ao3WebViewPlugin.class);
         registerPlugin(BackupFilePlugin.class);
+        registerPlugin(TranslationDownloadPlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge == null || bridge.getWebView() == null) return;
         WebView webView = bridge.getWebView();

@@ -71,7 +71,7 @@ export function ChapterNavControl({
    * Padrão: arrastar para a direita (ou para baixo, na barra lateral) avança;
    * a opção "inverter arraste de capítulo" troca os dois lados.
    */
-  const forwardSide: Side = vertical ? 'start' : 'end';
+  const forwardSide: Side = 'end';
   const targetFor = useCallback(
     (side: Side): 'prev' | 'next' => ((side === forwardSide) !== inverted ? 'next' : 'prev'),
     [forwardSide, inverted],
