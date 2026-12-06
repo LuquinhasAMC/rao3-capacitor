@@ -3,6 +3,8 @@
 Cliente não-oficial do [Archive of Our Own](https://archiveofourown.org) para Android, feito com React e empacotado com Capacitor.
 **Sem afiliação com o AO3 ou com a OTW.** Se o app for útil, apoie o arquivo em https://otw.org/donate.
 
+landingpage: [RAO3](https://rao3.vercel.app)
+
 > English version: [README.en.md](README.en.md)
 
 ## O que tem no app
