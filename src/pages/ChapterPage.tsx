@@ -387,6 +387,36 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
     go();
   };
 
+  // Sombreado próprio do visualizador: some no topo ao chegar ao início e
+  // embaixo ao chegar ao fim, na cor de fundo do texto e mais leve que o da tela.
+  const topFadeRef = useRef<HTMLDivElement>(null);
+  const bottomFadeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = textScrollerRef.current;
+    if (!el) return;
+    let frame = 0;
+    const apply = () => {
+      frame = 0;
+      const max = el.scrollHeight - el.clientHeight;
+      const atTop = el.scrollTop <= 1;
+      const atBottom = max <= 0 || el.scrollTop >= max - 1;
+      topFadeRef.current?.classList.toggle('opacity-0', atTop);
+      bottomFadeRef.current?.classList.toggle('opacity-0', atBottom);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+    apply();
+    el.addEventListener('scroll', schedule, { passive: true });
+    const ro = new ResizeObserver(schedule);
+    ro.observe(el);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', schedule);
+      ro.disconnect();
+    };
+  }, [chapter.id, translatedBlocks]);
+
   const typo = {
     fontSize: reader.fontSize,
     lineHeight: reader.lineHeight,
@@ -541,10 +571,13 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
             barra lateral, em vez de parar na coluna do resto da interface. */}
         <div className="flex min-h-0 w-full flex-1 flex-col">
           <div
-            ref={textScrollerRef}
-            className={`min-h-0 flex-1 touch-pan-y-pinch overscroll-y-contain overflow-y-auto bg-muted p-5 transition-[margin,border-radius] duration-300 ${fullscreen ? 'mx-0 rounded-3xl' : wide ? 'mb-3 mr-3 rounded-3xl' : 'mx-4 rounded-3xl'}`}
+            className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl bg-muted transition-[margin] duration-300 ${fullscreen ? 'mx-0' : wide ? 'mb-3 mr-3' : 'mx-4'}`}
           >
-            <h2 className="text-[20px] font-bold leading-tight">{chapter.title}</h2>
+            <div
+              ref={textScrollerRef}
+              className="min-h-0 flex-1 touch-pan-y-pinch overscroll-y-contain overflow-y-auto p-5"
+            >
+              <h2 className="text-[20px] font-bold leading-tight">{chapter.title}</h2>
             {reader.showWordCount && (
               <p className="mt-1 text-xs text-muted-foreground">
                 {chapter.wordCount.toLocaleString()} {t('work.words').toLowerCase()}
@@ -605,7 +638,20 @@ function ChapterReader({ chapter, workId }: { chapter: ChapterContent; workId: s
                 </div>
               )}
             </div>
+            {/* Sombreados do visualizador: presos à borda de cima e de baixo,
+                na cor do fundo e mais leves que o da tela. */}
+            <div
+              ref={topFadeRef}
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 z-10 h-14 bg-linear-to-b from-muted via-muted/30 to-transparent transition-opacity duration-200"
+            />
+            <div
+              ref={bottomFadeRef}
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-14 bg-linear-to-t from-muted via-muted/30 to-transparent transition-opacity duration-200"
+            />
           </div>
+        </div>
         </div>
         {fullscreen && floatVisible && (
           <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2">

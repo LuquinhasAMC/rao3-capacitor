@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Trash2 } from 'lucide-react';
 import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -28,7 +28,6 @@ export function DeleteOfflineDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const removeOffline = useWorkStore((s) => s.removeOffline);
   const removeOfflineChapters = useWorkStore((s) => s.removeOfflineChapters);
   const [picked, setPicked] = useState<string[]>([]);
 
@@ -59,21 +58,31 @@ export function DeleteOfflineDialog({
       <DialogContent className="max-h-[85dvh]">
         <DialogHeader>
           <DialogTitle className="text-base font-bold">{t('offline.delete_title')}</DialogTitle>
-          <DialogDescription>{t('offline.delete_hint')}</DialogDescription>
         </DialogHeader>
 
         <div className="-mt-2 flex items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <Checkbox
+              checked={allPicked ? true : picked.length > 0 ? 'indeterminate' : false}
+              onCheckedChange={(v) => setPicked(v === true ? chapterIds : [])}
+              aria-label={t('work.download_select_all')}
+            />
+            <span>{t('work.download_select_all')}</span>
+          </label>
           <Button
-            variant="ghost"
+            variant="destructive"
             size="sm"
-            className="h-auto p-0 text-xs font-bold"
-            onClick={() => setPicked(allPicked ? [] : chapterIds)}
+            className="h-9 gap-1.5 px-3"
+            disabled={picked.length === 0}
+            aria-label={t('offline.delete_action', { n: picked.length })}
+            onClick={() => {
+              if (entry) removeOfflineChapters(entry.id, picked);
+              close();
+            }}
           >
-            {allPicked ? t('work.download_clear') : t('work.download_select_all')}
+            <Trash2 size={16} />
+            <span className="tabular-nums">{picked.length}</span>
           </Button>
-          <span className="text-xs font-bold text-muted-foreground">
-            {t('work.download_selected', { n: picked.length })}
-          </span>
         </div>
 
         <div className="-mx-2 max-h-[45dvh] overflow-y-auto overscroll-contain px-2">
@@ -106,28 +115,9 @@ export function DeleteOfflineDialog({
           })}
         </div>
 
-        <Button
-          variant="outline"
-          className="w-full text-destructive"
-          onClick={() => {
-            if (entry) removeOffline(entry.id);
-            close();
-          }}
-        >
-          <Trash2 size={16} /> {t('offline.delete_whole')}
-        </Button>
-
         <DialogFooter>
-          <Button variant="outline" onClick={close}>{t('common.cancel')}</Button>
-          <Button
-            variant="destructive"
-            disabled={picked.length === 0}
-            onClick={() => {
-              if (entry) removeOfflineChapters(entry.id, picked);
-              close();
-            }}
-          >
-            <Trash2 size={16} /> {t('offline.delete_action', { n: picked.length })}
+          <Button variant="outline" className="w-full" onClick={close}>
+            {t('common.cancel')}
           </Button>
         </DialogFooter>
       </DialogContent>

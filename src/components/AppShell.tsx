@@ -11,6 +11,50 @@ import { Onboarding, ONBOARDING_BACK_EVENT } from '../onboarding/Onboarding';
 import { UpdateDialog } from './UpdateDialog';
 import { useUpdateStore } from '../store/useUpdateStore';
 import { APP_VERSION } from '../constants/version';
+import { cn } from '../lib/utils';
+
+/** Sombreado na cor do fundo na borda inferior do app. Some quando a tela
+ *  ativa chega ao fim da rolagem (aí não há mais conteúdo passando por baixo). */
+function BottomFade() {
+  const { pathname } = useLocation();
+  const [hidden, setHidden] = useState(false);
+  // A leitura tem os próprios sombreados dentro do visualizador de texto;
+  // o sombreado da tela não aparece ali.
+  const isReader = pathname.startsWith('/chapter/') && !pathname.endsWith('/translate');
+  useEffect(() => {
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const all = document.querySelectorAll<HTMLElement>('[data-screen-scroller][data-screen-active="true"]');
+      const el = all[all.length - 1];
+      const atBottom = !!el && el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+      setHidden((cur) => (cur === atBottom ? cur : atBottom));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(check);
+    };
+    check();
+    document.addEventListener('scroll', schedule, true);
+    window.addEventListener('resize', schedule);
+    const ro = new ResizeObserver(schedule);
+    ro.observe(document.body);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      document.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('resize', schedule);
+      ro.disconnect();
+    };
+  }, [pathname]);
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        'pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28 bg-linear-to-t from-background via-background/70 to-transparent transition-opacity duration-200',
+        (hidden || isReader) && 'opacity-0',
+      )}
+    />
+  );
+}
 
 const TAB_ROUTES = ['/library', '/search', '/settings'];
 
@@ -221,6 +265,9 @@ export function AppShell() {
       <div className="relative h-full w-full">
         <NavigationHost />
       </div>
+      {/* Sombreado na cor do fundo na borda inferior: o conteúdo some suave
+          atrás da barra flutuante. Fica abaixo da BottomNav e não recebe toque. */}
+      <BottomFade />
       <BottomNav />
       <Toaster theme={isDarkLike(themeMode) ? 'dark' : 'light'} />
       <UpdateDialog

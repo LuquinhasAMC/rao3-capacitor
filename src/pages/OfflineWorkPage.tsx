@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Calendar, Check, ChevronRight, Circle, Download, Play, Trash2, WifiOff } from 'lucide-react';
+import { Calendar, Check, ChevronRight, Download, Play, Trash2, WifiOff } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { CollapsingPage } from '../components/CollapsingPage';
 import { WorkTopBar } from '../components/WorkTopBar';
+import { BottomActionsBridge } from '../components/BottomActionsBridge';
+import { useScreenScrollEffect } from '../navigation/screen-scroll';
 import { EmptyState } from '../components/States';
 import { DeleteOfflineDialog } from '../components/DeleteOfflineDialog';
 import { ProgressRing } from '../components/ProgressRing';
@@ -13,7 +15,7 @@ import { ratingStyle } from '../components/WorkCard';
 import { useWorkStore } from '../store/useWorkStore';
 import { cache } from '../services/cache';
 import type { WorkDetail } from '../types/work';
-import { cn } from '../lib/utils';
+import { cn, compactNumber } from '../lib/utils';
 
 /**
  * Visualização de obra baixada: mesma linguagem da tela de obra, mas com a
@@ -23,6 +25,18 @@ export function OfflineWorkPage() {
   const { t } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
+  const pathname = useLocation().pathname;
+  // Barra de ação só quando os botões principais saem do campo de visão.
+  const [barShown, setBarShown] = useState(false);
+  const mainActionsRef = useRef<HTMLDivElement>(null);
+  useScreenScrollEffect(() => {
+    const el = mainActionsRef.current;
+    if (!el) return;
+    const scroller = el.closest<HTMLElement>('[data-screen-scroller]');
+    const visibleTop = (scroller?.getBoundingClientRect().top ?? 0) + 56;
+    const next = el.getBoundingClientRect().bottom <= visibleTop;
+    setBarShown((cur) => (cur === next ? cur : next));
+  });
   const offlineMap = useWorkStore((s) => s.offline);
   const history = useWorkStore((s) => s.history);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -87,6 +101,54 @@ export function OfflineWorkPage() {
     if (lastNumber > 0 && numberFor(chapterId, index) < lastNumber) return 100;
     return 0;
   };
+  const readChapter = () => navigate(
+    progress
+      ? `/chapter/${progress.lastChapterId}?workId=${entry.id}`
+      : `/chapter/${chapters[0]}?workId=${entry.id}`,
+  );
+  const readLabel = progress
+    ? (lastNumber > 0
+        ? `${t('library.chapter_short')} ${compactNumber(lastNumber)}`
+        : t('work.continue'))
+    : t('work.start');
+  const barActions = [
+    {
+      id: 'read',
+      path: pathname,
+      label: readLabel,
+      shortLabel: readLabel,
+      // Continuando numa obra com vários capítulos, mostra o número do
+      // capítulo atual no lugar do ícone de play.
+      icon: progress ? (
+        <ProgressRing
+          value={progress.progressPercent}
+          size={20}
+          stroke={2}
+          trackClassName="stroke-current opacity-30"
+          indicatorClassName="stroke-current"
+        >
+          {chapters.length > 1 && lastNumber > 0 ? (
+            <span className="text-[10px] font-bold leading-none tabular-nums">{compactNumber(lastNumber)}</span>
+          ) : (
+            <Play size={12} className="size-3" />
+          )}
+        </ProgressRing>
+      ) : (
+        <Play size={18} />
+      ),
+      onPress: readChapter,
+    },
+    {
+      id: 'delete',
+      path: pathname,
+      label: t('offline.delete'),
+      shortLabel: t('offline.delete'),
+      icon: <Trash2 size={18} />,
+      destructive: true,
+      onPress: () => setDeleteOpen(true),
+    },
+  ];
+  const barVersion = `${readLabel}|${chapters.length}|${lastNumber}`;
 
   return (
     <>
@@ -108,72 +170,64 @@ export function OfflineWorkPage() {
       </section>
 
       <div className="content-col px-4 pb-[calc(var(--nav-bottom-space)+1rem)]">
-        <div className="relative z-10 mx-auto -mt-8 w-fit rounded-[24px] border border-border bg-card p-2.5 shadow-lg">
-          {symbols ? (
-            <WorkSymbols symbols={symbols} size={50} radius={14} />
-          ) : (
-            <span
-              aria-label={entry.rating ?? detail?.rating ?? 'Not Rated'}
-              className="flex h-[102px] w-[102px] items-center justify-center rounded-[14px] text-4xl font-black text-white"
-              style={{ backgroundColor: rating.bg }}
-            >
-              {rating.short}
-            </span>
-          )}
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center justify-start gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1 font-bold">
-            <Download size={13} /> {t('offline.chapters_count', { n: chapters.length })}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Calendar size={13} />
-            {new Date(entry.downloadedAt).toLocaleDateString()}
-          </span>
-        </div>
-
-        <div className="mt-4 flex items-center gap-2">
-        <Button
-          size="lg"
-          className="flex-1 gap-2"
-          onClick={() =>
-            navigate(
-              progress
-                ? `/chapter/${progress.lastChapterId}?workId=${entry.id}`
-                : `/chapter/${chapters[0]}?workId=${entry.id}`,
-            )
-          }
-        >
-          {/* Com progresso, o play fica dentro de um anel na cor do texto do
-              botão; sem progresso, só o ícone. */}
-          {progress ? (
-            <ProgressRing
-              value={progress.progressPercent}
-              size={26}
-              stroke={2}
-              trackClassName="stroke-current opacity-30"
-              indicatorClassName="stroke-current"
-            >
-              <Play size={14} className="size-3.5" />
-            </ProgressRing>
-          ) : (
-            <Play />
-          )}
-          <span className="min-w-0 truncate">
-            {progress
-              ? `${progress.chapterNumber !== undefined ? `${t('library.chapter')} ${progress.chapterNumber}: ` : ''}${t('library.read_percent', { p: Math.round(progress.progressPercent) })}`
-              : t('work.start')}
-          </span>
-        </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-10 shrink-0 text-destructive"
-            aria-label={t('offline.delete')}
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 size={18} />
-          </Button>
+        <div className="relative z-10 -mt-8 flex items-stretch gap-3">
+          <div className="flex shrink-0 items-center justify-center rounded-[24px] border border-border bg-card p-2.5 shadow-lg">
+            {symbols ? (
+              <WorkSymbols symbols={symbols} size={50} radius={14} />
+            ) : (
+              <span
+                aria-label={entry.rating ?? detail?.rating ?? 'Not Rated'}
+                className="flex h-[50px] w-[50px] items-center justify-center rounded-[14px] text-2xl font-black text-white"
+                style={{ backgroundColor: rating.bg }}
+              >
+                {rating.short}
+              </span>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col justify-center gap-4 pt-8">
+            <div className="flex min-w-0 flex-nowrap items-center justify-start gap-3 overflow-hidden px-1 text-[12px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-bold">
+                <Download size={13} /> {compactNumber(chapters.length)}
+              </span>
+              <span className="inline-flex items-center gap-1 font-bold">
+                <Calendar size={13} />
+                {new Date(entry.downloadedAt).toLocaleDateString()}
+              </span>
+            </div>
+            <div ref={mainActionsRef} className="flex items-center gap-2">
+              <Button size="lg" className="flex-1 gap-2" onClick={readChapter}>
+                {/* Com progresso, o play fica dentro de um anel na cor do texto do
+                    botão; sem progresso, só o ícone. */}
+                {progress ? (
+                  <ProgressRing
+                    value={progress.progressPercent}
+                    size={26}
+                    stroke={2}
+                    trackClassName="stroke-current opacity-30"
+                    indicatorClassName="stroke-current"
+                  >
+                    {chapters.length > 1 && lastNumber > 0 ? (
+                      <span className="text-[11px] font-bold leading-none tabular-nums">{compactNumber(lastNumber)}</span>
+                    ) : (
+                      <Play size={14} className="size-3.5" />
+                    )}
+                  </ProgressRing>
+                ) : (
+                  <Play />
+                )}
+                <span className="min-w-0 truncate">{readLabel}</span>
+              </Button>
+              <Button
+                variant="destructive"
+                size="icon"
+                className="size-10 shrink-0"
+                aria-label={t('offline.delete')}
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 size={18} />
+              </Button>
+            </div>
+          </div>
         </div>
 
         <section className="mt-5">
@@ -183,6 +237,7 @@ export function OfflineWorkPage() {
           <div className="overflow-hidden rounded-3xl bg-card shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10">
             {chapters.map((chapterId, i) => {
               const pct = percentFor(chapterId, i);
+              const opened = progress?.chapterProgress?.[chapterId] != null || progress?.lastChapterId === chapterId;
               const isLastRead = progress?.lastChapterId === chapterId;
               const read = pct >= 100;
               return (
@@ -190,13 +245,14 @@ export function OfflineWorkPage() {
                   key={chapterId}
                   asChild
                   variant="ghost"
-                  className="h-auto w-full justify-start gap-3 whitespace-normal rounded-none border-b border-border/60 px-4 py-3 text-left last:border-0 hover:bg-muted/60"
+                  className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-none border-b border-border/60 px-4 py-3 text-left last:border-0 hover:bg-muted/60"
                 >
                   <Link to={`/chapter/${chapterId}?workId=${entry.id}`}>
                     {/* Anel de progresso em volta do número do capítulo, com a
-                        porcentagem logo abaixo da bolinha. */}
+                        porcentagem logo abaixo da bolinha. Só mostra quando o
+                        capítulo já foi aberto alguma vez. */}
                     <span className="flex shrink-0 flex-col items-center gap-1">
-                      <ProgressRing value={pct} size={42} stroke={3}>
+                      <ProgressRing value={opened ? pct : 0} size={42} stroke={3}>
                         <span
                           className={cn(
                             'flex h-8 w-8 items-center justify-center rounded-full bg-muted text-[13px] font-bold',
@@ -206,17 +262,18 @@ export function OfflineWorkPage() {
                           {numberFor(chapterId, i)}
                         </span>
                       </ProgressRing>
-                      <span className="text-[10px] font-bold leading-none tabular-nums text-muted-foreground">
-                        {Math.round(pct)}%
-                      </span>
+                      {opened && (
+                        <span className="text-[10px] font-bold leading-none tabular-nums text-muted-foreground">
+                          {Math.round(pct)}%
+                        </span>
+                      )}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block truncate text-sm', read ? 'text-muted-foreground' : 'font-bold')}>
                         {titleFor(chapterId, i)}
                       </span>
                     </span>
-                    {read ? <Check size={18} className="shrink-0 text-muted-foreground" /> : <Circle size={12} className="shrink-0 text-muted-foreground" />}
-                    <ChevronRight size={18} className="shrink-0 text-muted-foreground" />
+                    {read ? <Check size={18} className="shrink-0 text-muted-foreground" /> : <ChevronRight size={18} className="shrink-0 text-muted-foreground" />}
                   </Link>
                 </Button>
               );
@@ -229,6 +286,7 @@ export function OfflineWorkPage() {
       </div>
 
       <DeleteOfflineDialog open={deleteOpen} entry={entry} onOpenChange={setDeleteOpen} />
+      <BottomActionsBridge show={barShown} items={barActions} version={barVersion} />
     </>
   );
 }

@@ -50,12 +50,14 @@ export function AboutPage() {
   return (
     <CollapsingPage title={t('settings.about')}>
       <div>
-        <div className="flex flex-col items-center py-4 text-center">
-          <div className="shadow-sm ring-1 ring-black/5 dark:ring-white/10 rounded-[22%] w-[84px] h-[84px]">
-            <Rao3Logo size={84} className="w-full h-full" />
+        <div className="flex items-center gap-4 py-4">
+          <div className="shrink-0 rounded-[22%] w-[64px] h-[64px]">
+            <Rao3Logo size={64} className="w-full h-full" />
           </div>
-          <h1 className="mt-2 text-xl font-bold">Read AO3</h1>
-          <p className="text-muted-foreground">{t('settings.version')} {version}</p>
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold">Read AO3</h1>
+            <p className="text-muted-foreground">{t('settings.version')} {version}</p>
+          </div>
         </div>
 
         <Separator className="my-2" />
@@ -64,29 +66,6 @@ export function AboutPage() {
 
         {/* Os dois atalhos moram no card da sessão, separados por uma linha com
             o título, como as demais seções de ajustes. */}
-        <SettingsSection title={t('settings.support_links')}>
-          <LinkRow
-            icon={<Globe size={18} />}
-            label={t('settings.open_ao3')}
-            url={AO3_URL}
-          />
-          <LinkRow
-            icon={<Globe size={18} />}
-            label={t('settings.support_otw')}
-            url={OTW_SUPPORT_URL}
-          />
-        </SettingsSection>
-
-        <SettingsSection title={t('settings.project_links')}>
-          <LinkRow icon={<GitBranch size={18} />} label={t('settings.github_repo')} url={REPO_URL} />
-          <LinkRow icon={<Tag size={18} />} label={t('settings.releases')} url={RELEASES_URL} />
-          <LinkRow
-            icon={<MessageSquare size={18} />}
-            label={t('settings.report_issue')}
-            url={ISSUES_URL}
-          />
-        </SettingsSection>
-
         <SettingsSection title={t('settings.updates')}>
           <SettingsRow
             title={t('settings.update_installed', { version })}
@@ -112,6 +91,31 @@ export function AboutPage() {
               }
             />
           ) : null}
+        </SettingsSection>
+
+        <SettingsSection title={t('settings.support_links')}>
+          <LinkRow
+            icon={<Globe size={18} />}
+            label={t('settings.open_ao3')}
+            url={AO3_URL}
+          />
+          <LinkRow
+            icon={<Globe size={18} />}
+            label={t('settings.support_otw')}
+            url={OTW_SUPPORT_URL}
+          />
+        </SettingsSection>
+
+        <SettingsSection title={t('settings.project_links')}>
+          <LinkRow icon={<Globe size={18} />} label={t('settings.privacy_policy')} url="https://rao3.vercel.app/privacidade" />
+          <LinkRow icon={<Globe size={18} />} label={t('settings.site')} url="https://rao3.vercel.app" />
+          <LinkRow icon={<GitBranch size={18} />} label={t('settings.github_repo')} url={REPO_URL} />
+          <LinkRow icon={<Tag size={18} />} label={t('settings.releases')} url={RELEASES_URL} />
+          <LinkRow
+            icon={<MessageSquare size={18} />}
+            label={t('settings.report_issue')}
+            url={ISSUES_URL}
+          />
         </SettingsSection>
       </div>
     </CollapsingPage>

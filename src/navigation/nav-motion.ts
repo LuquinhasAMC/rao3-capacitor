@@ -34,6 +34,12 @@ let token = 0;
 let hideRaf = 0;
 let hideToken = 0;
 
+// Progresso do gesto de voltar (0..1) exposto à barra inferior para a barra
+// de ações da tela recolher junto com o dedo, sem atraso.
+let navBackDrag = 0;
+let backDragRaf = 0;
+let backDragToken = 0;
+
 export function prefersReducedMotion(): boolean {
   if (!interfaceEffectsEnabled()) return true;
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -98,6 +104,49 @@ function applyBackPill(): void {
   backPillEl.style.setProperty('--back-pill', backPillVisible || backPillHiding ? '1' : '0');
 }
 
+function applyNavBackDrag(): void {
+  if (motionEl) motionEl.style.setProperty('--nav-back-drag', navBackDrag.toFixed(4));
+}
+
+/** Progresso do gesto de voltar (0..1). Lido pela barra para saber se o
+ *  fechamento atual veio do arraste (a barra já está recolhida). */
+export function getNavBackDrag(): number {
+  return navBackDrag;
+}
+
+/** Progresso do gesto de voltar, escrito no subtree das barras. */
+export function setNavBackDrag(value: number): void {
+  cancelAnimationFrame(backDragRaf);
+  backDragToken++;
+  const v = Math.max(0, Math.min(1, value));
+  if (v === navBackDrag) return;
+  navBackDrag = v;
+  applyNavBackDrag();
+}
+
+/** Devolve a barra de ações quando o gesto é cancelado (curva de ímã). */
+export function resetNavBackDrag(): void {
+  if (navBackDrag <= 0.001) return;
+  cancelAnimationFrame(backDragRaf);
+  const my = ++backDragToken;
+  if (prefersReducedMotion()) {
+    navBackDrag = 0;
+    applyNavBackDrag();
+    return;
+  }
+  const from = navBackDrag;
+  const start = performance.now();
+  const step = (now: number) => {
+    if (my !== backDragToken) return;
+    const t = Math.min(1, (now - start) / 220);
+    navBackDrag = from * (1 - EASE_SOFT(t));
+    if (navBackDrag < 0.001 && t < 1) navBackDrag = 0;
+    applyNavBackDrag();
+    if (t < 1) backDragRaf = requestAnimationFrame(step);
+  };
+  backDragRaf = requestAnimationFrame(step);
+}
+
 /** Registra o subtree pequeno que contém as duas barras inferiores. */
 export function registerNavMotion(el: HTMLElement | null): void {
   motionEl = el;
@@ -106,6 +155,7 @@ export function registerNavMotion(el: HTMLElement | null): void {
   if (!el) return;
   applyNavSwap();
   applyBarsHide();
+  applyNavBackDrag();
 }
 
 /** Registra a pílula de voltar; as variáveis ficam restritas a ela. */
@@ -159,7 +209,10 @@ export function setBackPill(progress: number, visible: boolean): void {
   applyBackPill();
 }
 
-export function resetBackPill(): void {
+export function resetBackPill(keepActionBarCollapsed = false): void {
+  // No gesto concluído a barra de ações já recolheu com o dedo e some quando
+  // a rota troca; trazê-la de volta aqui faria a pílula reabrir antes de sair.
+  if (!keepActionBarCollapsed) resetNavBackDrag();
   if (backPillHiding) return;
   const wasVisible = backPillVisible;
   backPillVisible = false;

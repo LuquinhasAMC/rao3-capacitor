@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Bookmark, Download, Share2, Star, Eye, BookOpen,
   ChevronRight, Check, Play, X,
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import { Checkbox } from '../components/ui/checkbox';
 import { Badge } from '../components/ui/badge';
 import { Progress } from '../components/ui/progress';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../components/ui/accordion';
 import { WorkSymbols } from '../components/WorkSymbols';
@@ -16,6 +17,9 @@ import { ProgressRing } from '../components/ProgressRing';
 import { Loading, ErrorState } from '../components/States';
 import { CollapsingPage } from '../components/CollapsingPage';
 import { WorkTopBar } from '../components/WorkTopBar';
+import { BottomActionsBridge } from '../components/BottomActionsBridge';
+import { useScreenScrollEffect } from '../navigation/screen-scroll';
+import { usePinnedRow } from '../hooks/usePinnedRow';
 import { getChapter, getWorkDetails } from '../services/ao3';
 import { cache } from '../services/cache';
 import type { WorkDetail, WorkChapterEntry } from '../types/work';
@@ -29,7 +33,7 @@ import { lightHaptic } from '../lib/haptics';
 import { notifyError } from '../lib/notify';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { isTestWorkId } from '../services/testWorks';
-import { cn } from '../lib/utils';
+import { cn, compactNumber } from '../lib/utils';
 
 const MATURE_OK_KEY = 'rao3.mature_ok';
 
@@ -162,6 +166,20 @@ export function WorkPage() {
   const { t } = useTranslation();
   const { id } = useParams();
   const navigate = useNavigate();
+  const pathname = useLocation().pathname;
+  // A barra de ação só entra quando os botões principais da página (ler,
+  // salvar, baixar, compartilhar) saem do campo de visão ao rolar.
+  const [barShown, setBarShown] = useState(false);
+  const mainActionsRef = useRef<HTMLDivElement>(null);
+  useScreenScrollEffect(() => {
+    const el = mainActionsRef.current;
+    if (!el) return;
+    const scroller = el.closest<HTMLElement>('[data-screen-scroller]');
+    const visibleTop = (scroller?.getBoundingClientRect().top ?? 0) + 56;
+    const next = el.getBoundingClientRect().bottom <= visibleTop;
+    setBarShown((cur) => (cur === next ? cur : next));
+  });
+  const tabsRowRef = usePinnedRow<HTMLDivElement>();
   const [work, setWork] = useState<WorkDetail | null>(null);
   const [failed, setFailed] = useState<unknown | null>(null);
   const [downloading, setDownloading] = useState<{ done: number; total: number } | null>(null);
@@ -247,6 +265,13 @@ export function WorkPage() {
     return 0;
   };
   const openChapter = (c: WorkChapterEntry) => { void lightHaptic(); navigate(`/chapter/${c.id}?workId=${work.id}`); };
+  const readChapter = () => openChapter({ index: 0, id: targetChapter, title: '', publishedAt: '' });
+  const toggleFav = () => { void lightHaptic(); if (isFav) removeFav(work.id); else addFav(work); };
+  const shareWork = () => void shareText(
+    isTestWorkId(work.id)
+      ? `${work.title} — ${work.author}`
+      : `${AO3_URL}/works/${work.id}`,
+  );
   const done = work.stats.chaptersTotal !== null && work.stats.chaptersPosted > 0
     && work.stats.chaptersTotal === work.stats.chaptersPosted;
   const isSingle = work.chapters.length <= 1 && !work.chaptersUnknown;
@@ -265,6 +290,69 @@ export function WorkPage() {
     setPicked(pendingChapters.map((c) => c.id));
     setDownloadOpen(true);
   };
+
+  // Continuando a leitura numa obra com vários capítulos, a barra mostra o
+  // número do capítulo atual no lugar do ícone de play.
+  const currentChapterNumber = last
+    ? (work.chapters.find((c) => c.id === last.lastChapterId)?.index ?? last.chapterNumber ?? lastIndex)
+    : 0;
+  const showChapterNumber = !!last && !isSingle && currentChapterNumber > 0;
+  const readLabel = last
+    ? (currentChapterNumber > 0
+        ? `${t('library.chapter_short')} ${compactNumber(currentChapterNumber)}`
+        : t('work.continue'))
+    : t('work.start');
+  const barActions = [
+    {
+      id: 'read',
+      path: pathname,
+      label: readLabel,
+      shortLabel: readLabel,
+      icon: last ? (
+        <ProgressRing
+          value={last.progressPercent}
+          size={20}
+          stroke={2}
+          trackClassName="stroke-current opacity-30"
+          indicatorClassName="stroke-current"
+        >
+          {showChapterNumber ? (
+            <span className="text-[10px] font-bold leading-none tabular-nums">{compactNumber(currentChapterNumber)}</span>
+          ) : (
+            <Play size={12} className="size-3" />
+          )}
+        </ProgressRing>
+      ) : (
+        <Play size={18} />
+      ),
+      onPress: readChapter,
+    },
+    {
+      id: 'fav',
+      path: pathname,
+      label: isFav ? t('work.saved') : t('work.save'),
+      shortLabel: isFav ? t('work.saved') : t('work.save'),
+      icon: <Bookmark size={18} fill={isFav ? 'currentColor' : 'none'} />,
+      onPress: toggleFav,
+    },
+    {
+      id: 'download',
+      path: pathname,
+      label: t('work.download'),
+      shortLabel: t('work.download'),
+      icon: <Download size={18} />,
+      onPress: openDownload,
+    },
+    {
+      id: 'share',
+      path: pathname,
+      label: t('work.share'),
+      shortLabel: t('work.share'),
+      icon: <Share2 size={18} />,
+      onPress: shareWork,
+    },
+  ];
+  const barVersion = `${isFav}|${downloading !== null}|${offlineEntry?.chapterIds.length ?? 0}|${readLabel}|${currentChapterNumber}`;
 
   const togglePick = (chapterId: string) => {
     setPicked((cur) => (cur.includes(chapterId) ? cur.filter((x) => x !== chapterId) : [...cur, chapterId]));
@@ -356,6 +444,7 @@ export function WorkPage() {
     <div className="overflow-hidden rounded-3xl bg-card shadow-sm ring-1 ring-foreground/5 dark:ring-foreground/10">
       {work.chapters.map((c) => {
         const pct = chapterPercent(c);
+        const opened = last?.chapterProgress?.[c.id] != null || last?.lastChapterId === c.id;
         const isLastRead = last?.lastChapterId === c.id;
         const isRead = pct >= 100;
         return (
@@ -366,9 +455,10 @@ export function WorkPage() {
             className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-none border-b border-border/60 px-4 py-3 text-left last:border-0 hover:bg-muted/60"
           >
             {/* O progresso vira um anel em volta do número do capítulo, com a
-                porcentagem logo abaixo da bolinha. */}
+                porcentagem logo abaixo da bolinha. Só mostra quando o capítulo
+                já foi aberto alguma vez. */}
             <span className="flex shrink-0 flex-col items-center gap-1">
-              <ProgressRing value={pct} size={42} stroke={3}>
+              <ProgressRing value={opened ? pct : 0} size={42} stroke={3}>
                 <span
                   className={cn(
                     'flex h-8 w-8 items-center justify-center rounded-full bg-muted text-[13px] font-bold',
@@ -378,9 +468,11 @@ export function WorkPage() {
                   {c.index}
                 </span>
               </ProgressRing>
-              <span className="text-[10px] font-bold leading-none tabular-nums text-muted-foreground">
-                {Math.round(pct)}%
-              </span>
+              {opened && (
+                <span className="text-[10px] font-bold leading-none tabular-nums text-muted-foreground">
+                  {Math.round(pct)}%
+                </span>
+              )}
             </span>
             <span className="min-w-0 flex-1">
               <span className={cn('block truncate text-sm', isRead ? 'text-muted-foreground' : 'font-bold')}>{c.title}</span>
@@ -432,7 +524,7 @@ export function WorkPage() {
             <Button
               size="sm"
               className="h-10 w-full gap-2 rounded-full"
-              onClick={() => openChapter({ index: 0, id: targetChapter, title: '', publishedAt: '' })}
+              onClick={readChapter}
             >
               {/* Com progresso, o play fica dentro de um anel na cor do texto
                   do botão (o mesmo traço do texto, só mais apagado na trilha). */}
@@ -444,27 +536,28 @@ export function WorkPage() {
                   trackClassName="stroke-current opacity-30"
                   indicatorClassName="stroke-current"
                 >
-                  <Play size={12} className="size-3" />
+                  {showChapterNumber ? (
+                    <span className="text-[10px] font-bold leading-none tabular-nums">{compactNumber(currentChapterNumber)}</span>
+                  ) : (
+                    <Play size={12} className="size-3" />
+                  )}
                 </ProgressRing>
               ) : (
                 <Play size={14} />
               )}
-              <span className="min-w-0 truncate">
-                {last
-                  ? `${last.chapterNumber !== undefined ? `${t('library.chapter')} ${last.chapterNumber}: ` : ''}${t('library.read_percent', { p: Math.round(last.progressPercent) })}`
-                  : t('work.start')}
-              </span>
+              <span className="min-w-0 truncate">{readLabel}</span>
             </Button>
           </div>
         </div>
 
-        {/* Ações maiores: ícone em pílula + texto embaixo. */}
-        <div className="mt-5 grid grid-cols-3 gap-3">
+        {/* Ações maiores: ícone em pílula + texto embaixo. Continuam no
+            lugar: ao rolar saem do campo de visão e entram na barra de ação. */}
+        <div ref={mainActionsRef} className="mt-5 grid grid-cols-3 gap-3">
           <ActionPill
             icon={<Bookmark size={22} fill={isFav ? 'currentColor' : 'none'} />}
             label={isFav ? t('work.saved') : t('work.save')}
             active={isFav}
-            onClick={() => { void lightHaptic(); if (isFav) removeFav(work.id); else addFav(work); }}
+            onClick={toggleFav}
             ariaLabel={isFav ? t('work.saved') : t('work.save')}
           />
           <ActionPill
@@ -476,11 +569,7 @@ export function WorkPage() {
           <ActionPill
             icon={<Share2 size={22} />}
             label={t('work.share')}
-            onClick={() => void shareText(
-              isTestWorkId(work.id)
-                ? `${work.title} — ${work.author}`
-                : `${AO3_URL}/works/${work.id}`,
-            )}
+            onClick={shareWork}
           />
         </div>
 
@@ -526,17 +615,25 @@ export function WorkPage() {
           <div className="mt-5 pb-4">{aboutContent}</div>
         ) : (
           <Tabs value={tab} onValueChange={setTab} className="mt-5">
-            <TabsList
-              className="grid w-full shrink-0 grid-cols-2 items-stretch gap-1 rounded-full p-1"
-              style={{ height: 48 }}
+            {/* Mesmo esquema da barra de pesquisa: a fileira gruda logo abaixo
+                da topBar e, presa, a linha divisória passa a ficar abaixo dela. */}
+            <div
+              ref={tabsRowRef}
+              className="sticky top-[calc(env(safe-area-inset-top)+3rem)] z-40 -mx-4 -mt-1 flex bg-background px-4 pb-2 pt-1 before:pointer-events-none before:absolute before:left-1/2 before:top-0 before:h-1 before:w-screen before:-translate-x-1/2 before:bg-background after:pointer-events-none after:absolute after:bottom-0 after:left-1/2 after:h-px after:w-screen after:-translate-x-1/2 after:bg-border after:opacity-0 after:transition-opacity after:duration-200 data-[pinned=true]:after:opacity-100"
             >
-              <TabsTrigger value="about" className="h-full min-w-0 rounded-full px-2 text-[13px]">
-                <span className="truncate">{t('work.about')}</span>
-              </TabsTrigger>
-              <TabsTrigger value="chapters" className="h-full min-w-0 rounded-full px-2 text-[13px]">
-                <span className="truncate">{t('work.chapters')} ({work.nChapters})</span>
-              </TabsTrigger>
-            </TabsList>
+              <TabsList
+                data-no-screen-swipe
+                className="grid w-full shrink-0 grid-cols-2 items-stretch gap-1 rounded-full p-1"
+                style={{ height: 48 }}
+              >
+                <TabsTrigger value="about" className="h-full min-w-0 rounded-full px-2 text-[13px]">
+                  <span className="truncate">{t('work.about')}</span>
+                </TabsTrigger>
+                <TabsTrigger value="chapters" className="h-full min-w-0 rounded-full px-2 text-[13px]">
+                  <span className="truncate">{t('work.chapters')} ({work.nChapters})</span>
+                </TabsTrigger>
+              </TabsList>
+            </div>
             <TabsContent value="about" className="mt-4 pb-4">{aboutContent}</TabsContent>
             <TabsContent value="chapters" className="mt-4 pb-4">{chaptersList}</TabsContent>
           </Tabs>
@@ -545,28 +642,36 @@ export function WorkPage() {
 
       </div>
 
+      <BottomActionsBridge show={barShown} items={barActions} version={barVersion} />
+
       {/* Download por capítulos: os já baixados aparecem marcados e travados,
           e o que faltar vem pré-selecionado. */}
       <Dialog open={downloadOpen} onOpenChange={setDownloadOpen}>
         <DialogContent className="max-h-[85dvh]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">{t('work.download_title')}</DialogTitle>
-            <DialogDescription>{t('work.download_hint')}</DialogDescription>
           </DialogHeader>
 
           <div className="-mt-2 flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs font-bold">
+              <Checkbox
+                checked={allPendingPicked ? true : picked.length > 0 ? 'indeterminate' : false}
+                disabled={pendingChapters.length === 0}
+                onCheckedChange={(v) => setPicked(v === true ? pendingChapters.map((c) => c.id) : [])}
+                aria-label={t('work.download_select_all')}
+              />
+              <span>{t('work.download_select_all')}</span>
+            </label>
             <Button
-              variant="ghost"
               size="sm"
-              className="h-auto p-0 text-xs font-bold"
-              disabled={pendingChapters.length === 0}
-              onClick={() => setPicked(allPendingPicked ? [] : pendingChapters.map((c) => c.id))}
+              className="h-9 gap-1.5 px-3"
+              disabled={picked.length === 0}
+              aria-label={t('work.download_action', { n: picked.length })}
+              onClick={() => void downloadChapters(picked)}
             >
-              {allPendingPicked ? t('work.download_clear') : t('work.download_select_all')}
+              <Download size={16} />
+              <span className="tabular-nums">{picked.length}</span>
             </Button>
-            <span className="text-xs font-bold text-muted-foreground">
-              {t('work.download_selected', { n: picked.length })}
-            </span>
           </div>
 
           <div className="-mx-2 max-h-[45dvh] overflow-y-auto overscroll-contain px-2">
@@ -615,11 +720,8 @@ export function WorkPage() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDownloadOpen(false)}>
+            <Button variant="outline" className="w-full" onClick={() => setDownloadOpen(false)}>
               {t('common.cancel')}
-            </Button>
-            <Button onClick={() => void downloadChapters(picked)} disabled={picked.length === 0}>
-              <Download size={16} /> {t('work.download_action', { n: picked.length })}
             </Button>
           </DialogFooter>
         </DialogContent>

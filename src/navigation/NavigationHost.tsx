@@ -13,6 +13,7 @@ import {
   registerBackPill,
   resetBackPill,
   setBackPill,
+  setNavBackDrag,
   setBarsHide,
   setNavSwap,
   stopBarsHideAnimation,
@@ -199,6 +200,7 @@ export function NavigationHost() {
     const firstLayer = stack.length <= 1;
     stopNavSwapAnimation();
     resetBackPill();
+    setNavBackDrag(0);
     el.style.transition = 'none';
     el.style.transform = `translate3d(${width}px, 0, 0)`;
     content.style.opacity = layerOpacity(1);
@@ -519,6 +521,7 @@ export function NavigationHost() {
     }
     setBehindFx(belowElement(), 1 - p);
     setBackPill(p, p > 0.025);
+    setNavBackDrag(p);
   };
 
   /** Aplica agora o último movimento pendente (usado ao soltar o dedo). */
@@ -601,7 +604,9 @@ export function NavigationHost() {
     // largura. Abaixo disso a tela volta como ímã, com a mesma animação.
     const commit = drag.p >= 0.25;
     markSuppressClick();
-    resetBackPill();
+    // Gesto concluído: a barra de ações fica recolhida até a rota trocar
+    // (sem reabrir no intervalo); gesto cancelado: volta suave.
+    resetBackPill(commit);
     if (commit) {
       lastDrag.current = { px: drag.p * width, p: drag.p };
       navigate(-1);
